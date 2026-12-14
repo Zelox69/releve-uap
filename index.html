@@ -38,7 +38,7 @@ label{display:block;font-size:14px;font-weight:600;color:var(--mute)}label input
 .note{margin:10px 0 0;font-size:14px;background:rgba(0,0,0,.22);border-radius:8px;padding:6px 10px}
 .note:empty{display:none}
 
-#acts{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px;margin:16px auto}
+#acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px auto}#b-scan{grid-column:1/-1}
 .pri{background:var(--red);border-color:var(--red);color:#fff;font-size:19px;font-weight:800;min-height:64px;gap:10px}
 .pri svg{width:28px;height:28px;flex:none}
 .sec{background:var(--card);border:2px solid var(--blue);color:var(--link)}
@@ -109,9 +109,12 @@ fieldset{border:0;padding:0;margin:0}legend{font-size:14px;font-weight:600;color
 
 <div id="acts" class="wrap">
  <button id="b-scan" class="pri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 7h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13" r="4"/></svg>Scanner une étiquette</button>
+ <button id="b-gal" class="sec">Depuis mes photos</button>
  <button id="b-man" class="sec">Saisie manuelle</button>
 </div>
 <input id="cam" type="file" accept="image/*" capture="environment" hidden>
+<input id="gal" type="file" accept="image/*" multiple hidden>
+<input id="gal1" type="file" accept="image/*" hidden>
 
 <section id="list" class="wrap">
  <h2>Antennes</h2>
@@ -121,6 +124,7 @@ fieldset{border:0;padding:0;margin:0}legend{font-size:14px;font-weight:600;color
   <button data-f="todo" aria-pressed="false">À relever</button>
   <button data-f="done" aria-pressed="false">Relevées</button>
   <button data-f="anom" aria-pressed="false">Anomalies</button>
+  <button data-f="nrep" aria-pressed="false">À compléter</button>
  </div>
  <div id="rows"></div>
  <div id="empty" hidden>Aucune antenne pour l'instant. Appuie sur « Scanner une étiquette » pour la première, ou importe la liste prévue dans les réglages en bas de page.</div>
@@ -166,7 +170,7 @@ fieldset{border:0;padding:0;margin:0}legend{font-size:14px;font-weight:600;color
   <header><h2 id="f-title">Nouvelle antenne</h2><button id="f-close" aria-label="Fermer sans enregistrer">Fermer</button></header>
   <div class="ph">
    <img id="f-img" alt="Photo de l'étiquette" hidden>
-   <button id="f-shot" class="sec">Photographier l'étiquette</button>
+   <div class="g2" style="margin:0"><button id="f-shot" class="sec">Photographier l'étiquette</button><button id="f-gal">Choisir une photo</button></div>
    <p id="scanmsg" class="mute" role="status" style="margin:0"></p>
    <div id="chips"></div>
   </div>
@@ -224,7 +228,7 @@ function render(){
  $('#s-anom').textContent=bad?`${bad} anomalie${bad>1?'s':''}`:'';$('#s-anom').className=bad?'r':'';
  $('#h-site').textContent='STMicroelectronics'+(cfg.site?' · '+cfg.site:'');
  const qq=q.trim().toLowerCase().replace(/[:\-\s]/g,'');
- const rows=sorted().filter(r=>filt==='all'||(filt==='todo'&&!isDone(r))||(filt==='done'&&isDone(r))||(filt==='anom'&&isBad(r)))
+ const rows=sorted().filter(r=>filt==='all'||(filt==='todo'&&!isDone(r))||(filt==='done'&&isDone(r))||(filt==='anom'&&isBad(r))||(filt==='nrep'&&!r.rep))
   .filter(r=>!qq||[r.rep,r.bat,r.niv,r.loc,r.sn,r.mac,r.mod,r.com].join(' ').toLowerCase().replace(/[:\-\s]/g,'').includes(qq));
  $('#rows').innerHTML=rows.map(r=>`<button class="row ${isBad(r)?'bad':isDone(r)?'ok':''}" data-id="${esc(r.id)}">
   <span><b>${esc(r.rep||'Sans repère')}</b><br><span class="l">${esc(where(r)||r.mod||'')}</span></span>
@@ -307,22 +311,45 @@ async function readCodes(cv){
   if(!out.size){const r=document.createElement('canvas');r.width=cv.height;r.height=cv.width;const x=r.getContext('2d');x.translate(r.width,0);x.rotate(Math.PI/2);x.drawImage(cv,0,0);zxRead(Z,r).forEach(t=>out.add(t))}}catch(e){}}
  return[...out].filter(Boolean);
 }
-async function onPhoto(file){
- $('#scanmsg').textContent='Lecture des codes-barres…';$('#chips').innerHTML='';
+const classify=codes=>{let sn='',mac='';for(const c of codes){const m=normMac(c);if(m&&!mac)mac=m;else if(!m&&!sn){const fm=findMac(c);if(fm&&!mac)mac=fm;else sn=c.toUpperCase()}}return{sn,mac}};
+async function analyse(file){
  const u=URL.createObjectURL(file);
  try{
   const img=await loadImg(u);
-  const sm=scaled(img,1100);curBlob=await new Promise(r=>sm.toBlob(r,'image/jpeg',.72));
-  if(curUrl)URL.revokeObjectURL(curUrl);curUrl=URL.createObjectURL(curBlob);F('img').src=curUrl;F('img').hidden=false;
-  await new Promise(r=>setTimeout(r,40));
-  const codes=await readCodes(scaled(img,1600));
-  let gotSn=false,gotMac=false;
-  for(const c of codes){const m=normMac(c);if(m&&!gotMac){F('mac').value=m;gotMac=true}else if(!m&&!gotSn){const fm=findMac(c);if(fm&&!gotMac){F('mac').value=fm;gotMac=true}else{F('sn').value=c.toUpperCase();gotSn=true}}}
+  const sm=scaled(img,1100),blob=await new Promise(r=>sm.toBlob(r,'image/jpeg',.72));
+  await new Promise(r=>setTimeout(r,30));
+  let codes=await readCodes(scaled(img,1600));
+  if(!codes.length&&Math.max(img.naturalWidth,img.naturalHeight)>1800)codes=await readCodes(scaled(img,2600));
+  return{blob,codes};
+ }finally{URL.revokeObjectURL(u)}
+}
+async function onPhoto(file){
+ $('#scanmsg').textContent='Lecture des codes-barres…';$('#chips').innerHTML='';
+ try{
+  const{blob,codes}=await analyse(file);
+  curBlob=blob;if(curUrl)URL.revokeObjectURL(curUrl);curUrl=URL.createObjectURL(blob);F('img').src=curUrl;F('img').hidden=false;
+  const{sn,mac}=classify(codes);if(sn)F('sn').value=sn;if(mac)F('mac').value=mac;
   $('#scanmsg').textContent=codes.length?`${codes.length} code${codes.length>1?'s':''} lu${codes.length>1?'s':''} : vérifie, et touche S/N ou MAC pour corriger.`:"Aucun code lu. Rapproche-toi de l'étiquette, bien à plat et éclairée, ou tape les numéros.";
   $('#chips').innerHTML=codes.map((c,i)=>`<div class="chip"><code>${esc(c)}</code><button type="button" data-i="${i}" data-t="sn">S/N</button><button type="button" data-i="${i}" data-t="mac">MAC</button></div>`).join('');
   $('#chips').codes=codes;dupCheck();
  }catch(e){$('#scanmsg').textContent='Photo illisible, réessaie.'}
- finally{URL.revokeObjectURL(u)}
+}
+async function importPhotos(files){
+ if(!files.length)return;
+ if(files.length===1){openForm(null);onPhoto(files[0]);return}
+ let add=0,lus=0,dup=0,i=0;
+ for(const f of files){
+  i++;note(`Lecture des photos… ${i} / ${files.length}`);
+  try{
+   const{blob,codes}=await analyse(f),{sn,mac}=classify(codes),a=all();
+   if((sn&&a.some(r=>(r.sn||'').toUpperCase()===sn))||(mac&&a.some(r=>normMac(r.mac)===mac))){dup++;continue}
+   const r={id:'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),rep:'',bat:'',niv:'',loc:'',mod:'',sn,mac,com:codes.length?'':'Aucun code lu sur la photo',etat:codes.length?'ok':'',at:f.lastModified||Date.now(),maj:Date.now(),by:cfg.by||'',ph:1};
+   await putPh(r.id,blob);await putRec(r);items.set(r.id,r);if(codes.length)lus++;add++;render();
+  }catch(e){}
+ }
+ note(`${add} photo${add>1?'s':''} ajoutée${add>1?'s':''}, codes lus sur ${lus}${dup?` · ${dup} déjà relevée${dup>1?'s':''}, ignorée${dup>1?'s':''}`:''}. Complète le repère et l'emplacement dans « À compléter ».`);
+ filt='nrep';for(const x of $('#filt').children)x.setAttribute('aria-pressed',x.dataset.f==='nrep');render();
+ $('#list').scrollIntoView({block:'start'});
 }
 
 /* ---------- fichiers à envoyer ---------- */
@@ -453,6 +480,10 @@ function fillCfg(){$('#c-site').value=cfg.site||'';$('#c-obj').value=cfg.objecti
 $('#b-scan').onclick=()=>$('#cam').click();
 $('#b-man').onclick=()=>openForm(null);
 $('#f-shot').onclick=()=>$('#cam').click();
+$('#f-gal').onclick=()=>$('#gal1').click();
+$('#b-gal').onclick=()=>$('#gal').click();
+$('#gal').onchange=e=>{const fs=[...e.target.files];e.target.value='';importPhotos(fs)};
+$('#gal1').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)onPhoto(f)};
 $('#cam').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if($('#sheet').hidden)openForm(null);onPhoto(f)};
 $('#f-close').onclick=closeForm;
 $('#f-save').onclick=()=>submit(false);
