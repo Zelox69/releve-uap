@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Relevé UAP</title>
+<meta name="theme-color" content="#0b55c4">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Relevé UAP">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f9,#0a101c);--card:light-dark(#fff,#111a2b);--ink:light-dark(#0c1524,#e7ecf5);--mute:light-dark(#566275,#93a0b6);--line:light-dark(#dce2eb,#24304a);--blue:light-dark(#0b55c4,#0a46a3);--link:light-dark(#0b55c4,#7fb0ff);--red:#e4002b;--redbg:light-dark(#fde8ec,#3b0f19);--okbg:light-dark(#e6effc,#13274a);--f:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--f);overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
+button,input,select,textarea{font:inherit;color:inherit}
+button,.btn{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:8px 14px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:inherit}
+button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible,.btn:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+input,textarea{width:100%;font-size:16px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+label{display:block;font-size:14px;font-weight:600;color:var(--mute)}label input,label textarea{margin-top:4px;color:var(--ink);font-weight:500}
+.wrap{max-width:900px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left))}.mute{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+#top{background:var(--blue);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 0 20px}
+#top .k{font-size:14px;opacity:.85;font-weight:600}
+#top h1{font-size:clamp(30px,7vw,44px);line-height:1.05;font-weight:800;margin:4px 0 14px;letter-spacing:-.01em}
+#top h1 span{display:block;font-size:.5em;font-weight:600;opacity:.9;margin-top:4px}
+.big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.big b{font-size:clamp(56px,16vw,92px);line-height:.9;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.big i{font-style:normal;font-size:22px;font-weight:700;opacity:.85}
+.bar{height:12px;background:rgba(255,255,255,.25);border-radius:6px;margin:12px 0 10px;overflow:hidden}
+.bar div{height:100%;background:#fff;width:0;transition:width .4s}
+.stats{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:15px;font-weight:600}
+.stats .r{background:var(--red);border-radius:6px;padding:0 6px}
+.note{margin:10px 0 0;font-size:14px;background:rgba(0,0,0,.22);border-radius:8px;padding:6px 10px}
+.note:empty{display:none}
+
+#acts{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px;margin:16px auto}
+.pri{background:var(--red);border-color:var(--red);color:#fff;font-size:19px;font-weight:800;min-height:64px;gap:10px}
+.pri svg{width:28px;height:28px;flex:none}
+.sec{background:var(--card);border:2px solid var(--blue);color:var(--link)}
+
+#list h2,#exp h2{font-size:24px;line-height:1.1;font-weight:800;margin:22px 0 10px}
+.filt{display:flex;gap:8px;overflow-x:auto;padding:10px 0 4px}
+.filt button{flex:none;border-radius:22px;min-height:40px;font-size:15px}
+.filt button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#rows{display:grid;gap:8px;margin-top:8px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;text-align:left;width:100%;padding:12px 14px;font-weight:400;border-left:6px solid var(--line);justify-content:stretch}
+.row.ok{border-left-color:var(--blue)}.row.bad{border-left-color:var(--red)}
+.row b{font-size:17px}.row .l{font-size:14px;color:var(--mute)}
+.row .c{font-size:14px;font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}
+.pill{display:inline-block;font-size:13px;font-weight:700;border-radius:6px;padding:1px 7px;background:var(--okbg);color:var(--link)}
+.pill.bad{background:var(--redbg);color:var(--red)}.pill.todo{background:transparent;border:1px solid var(--line);color:var(--mute)}
+#empty{padding:22px;border:2px dashed var(--line);border-radius:12px;color:var(--mute)}
+
+#exp .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+#exp .g button{min-height:56px}
+.chk{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--ink);font-weight:500;margin:10px 0}
+.chk input{width:22px;height:22px;margin:0}
+#exp-msg{font-size:14px;min-height:1.5em}
+#ready{border:2px solid var(--blue);border-radius:12px;padding:12px;display:grid;gap:10px;margin:8px 0}
+#ready b{overflow-wrap:anywhere}
+#ready div{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
+details{margin:26px 0 30px;border-top:1px solid var(--line);padding-top:10px}
+summary{font-size:20px;font-weight:800;padding:10px 0;cursor:pointer}
+.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.sub{font-size:16px;font-weight:800;margin:20px 0 6px}
+
+#sheet{position:fixed;inset:0;background:var(--bg);overflow-y:auto;z-index:10;-webkit-overflow-scrolling:touch}
+#sheet .in{max-width:700px;margin:0 auto;padding:0 16px calc(40px + env(safe-area-inset-bottom));display:grid;gap:14px}
+#sheet header{position:sticky;top:0;background:var(--blue);color:#fff;margin:0 -16px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;justify-content:space-between;align-items:center;gap:10px;z-index:1}
+#sheet h2{font-size:22px;line-height:1.1;font-weight:800;margin:0}
+#sheet header button{background:transparent;color:#fff;border-color:rgba(255,255,255,.5)}
+.ph{display:grid;gap:8px}
+#f-img{width:100%;max-height:260px;object-fit:contain;background:#000;border-radius:10px}
+#chips{display:grid;gap:6px}
+.chip{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:6px 8px;background:var(--card)}
+.chip code{flex:1;font-size:15px;overflow-wrap:anywhere}
+.chip button{min-height:40px;padding:4px 10px;font-size:14px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.warn{color:var(--red);font-size:14px;font-weight:600;margin:-8px 0 0}.warn:empty{display:none}
+fieldset{border:0;padding:0;margin:0}legend{font-size:14px;font-weight:600;color:var(--mute);margin-bottom:6px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{font-size:15px;min-height:44px}
+.seg button[aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}
+.seg button.b[aria-pressed=true]{background:var(--red);border-color:var(--red)}
+.fa{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.fa button{min-height:56px;font-size:17px}
+#f-del{background:transparent;color:var(--red);border-color:var(--red);justify-self:start}
+#f-msg{color:var(--red);font-weight:600;margin:0}#f-msg:empty{display:none}
+</style>
+</head>
+<body>
+
+<header id="top">
+ <div class="wrap">
+  <div class="k">BTLS · relevé d'antennes</div>
+  <h1>Antennes UAP<span id="h-site">STMicroelectronics</span></h1>
+  <div class="big"><b id="s-done">0</b><i id="s-tot">/ 100 relevées</i></div>
+  <div class="bar"><div id="s-bar"></div></div>
+  <div class="stats"><span id="s-todo"></span><span id="s-anom"></span></div>
+  <p class="note" id="note"></p>
+  <p class="note" id="inst"></p>
+ </div>
+</header>
+
+<div id="acts" class="wrap">
+ <button id="b-scan" class="pri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 7h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13" r="4"/></svg>Scanner une étiquette</button>
+ <button id="b-man" class="sec">Saisie manuelle</button>
+</div>
+<input id="cam" type="file" accept="image/*" capture="environment" hidden>
+
+<section id="list" class="wrap">
+ <h2>Antennes</h2>
+ <input id="q" type="search" placeholder="Chercher un repère, un S/N, une MAC, un local…" autocomplete="off">
+ <div class="filt" id="filt">
+  <button data-f="all" aria-pressed="true">Toutes</button>
+  <button data-f="todo" aria-pressed="false">À relever</button>
+  <button data-f="done" aria-pressed="false">Relevées</button>
+  <button data-f="anom" aria-pressed="false">Anomalies</button>
+ </div>
+ <div id="rows"></div>
+ <div id="empty" hidden>Aucune antenne pour l'instant. Appuie sur « Scanner une étiquette » pour la première, ou importe la liste prévue dans les réglages en bas de page.</div>
+</section>
+
+<section id="exp" class="wrap">
+ <h2>Rapport</h2>
+ <div class="g">
+  <button id="x-pdf" class="sec">Rapport PDF</button>
+  <button id="x-xls" class="sec">Tableau Excel</button>
+  <button id="x-copy">Copier le tableau</button>
+ </div>
+ <label class="chk"><input type="checkbox" id="x-ph" checked>Joindre les photos d'étiquettes au PDF</label>
+ <p id="exp-msg" class="mute" role="status"></p>
+ <div id="ready" hidden>
+  <b id="r-name"></b>
+  <div><button id="r-share" class="pri" style="font-size:17px;min-height:52px">Envoyer / Enregistrer</button><a id="r-dl" class="btn sec">Télécharger</a></div>
+ </div>
+
+ <details>
+  <summary>Réglages, liste prévue et sauvegarde</summary>
+  <div class="g2">
+   <label>Site<input id="c-site" placeholder="ex. Crolles"></label>
+   <label>Antennes prévues<input id="c-obj" type="number" min="1" inputmode="numeric"></label>
+   <label>Relevé par<input id="c-by" placeholder="Ton nom"></label>
+  </div>
+  <label>Pied de page du rapport PDF<input id="c-foot" placeholder="Adresse, mail et téléphone de BTLS"></label>
+  <p></p>
+  <label>Importer la liste prévue (copier-coller depuis Excel : repère, bâtiment, niveau, local)
+   <textarea id="c-imp" rows="5" placeholder="AP-B1-001	B1	RDC	Hall&#10;AP-B1-002	B1	N1	Bureau 104"></textarea>
+  </label>
+  <p><button id="c-go" class="sec">Importer la liste</button> <span id="c-msg" class="mute"></span></p>
+  <p class="sub">Sauvegarde</p>
+  <p class="mute" style="margin:0 0 8px">Tout est gardé sur ce téléphone. En fin de journée, fais une sauvegarde complète (relevés + photos) et envoie-la-toi par mail ou dans Fichiers.</p>
+  <div class="g2"><button id="b-save" class="sec">Sauvegarde complète</button><button id="b-rest">Restaurer une sauvegarde</button></div>
+  <input id="restf" type="file" accept=".json,application/json" hidden>
+  <p id="s-msg" class="mute"></p>
+ </details>
+</section>
+
+<div id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="f-title">
+ <div class="in">
+  <header><h2 id="f-title">Nouvelle antenne</h2><button id="f-close" aria-label="Fermer sans enregistrer">Fermer</button></header>
+  <div class="ph">
+   <img id="f-img" alt="Photo de l'étiquette" hidden>
+   <button id="f-shot" class="sec">Photographier l'étiquette</button>
+   <p id="scanmsg" class="mute" role="status" style="margin:0"></p>
+   <div id="chips"></div>
+  </div>
+  <label>Repère de l'antenne<input id="f-rep" list="dl-rep" autocomplete="off" placeholder="ex. AP-B2-014"></label>
+  <div class="g3"><label>Bâtiment<input id="f-bat" autocomplete="off"></label><label>Niveau<input id="f-niv" autocomplete="off"></label><label>Local / zone<input id="f-loc" autocomplete="off"></label></div>
+  <label>Modèle<input id="f-mod" list="dl-mod" autocomplete="off" placeholder="ex. UAP-AC-Pro"></label>
+  <label>N° de série<input id="f-sn" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+  <p class="warn" id="w-sn"></p>
+  <label>Adresse MAC<input id="f-mac" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="AA:BB:CC:DD:EE:FF"></label>
+  <p class="warn" id="w-mac"></p>
+  <fieldset><legend>État</legend><div class="seg" id="f-etat"></div></fieldset>
+  <label>Commentaire<textarea id="f-com" rows="2"></textarea></label>
+  <p id="f-msg"></p>
+  <div class="fa"><button id="f-next" class="pri">Enregistrer et scanner la suivante</button><button id="f-save" class="sec">Enregistrer</button></div>
+  <button id="f-del" hidden>Supprimer cette antenne</button>
+ </div>
+</div>
+<datalist id="dl-rep"></datalist>
+<datalist id="dl-mod"></datalist>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ETATS={ok:'Relevée',illisible:'Étiquette illisible',inaccessible:'Inaccessible',absente:'Absente',hs:'Endommagée'};
+const MODS=['UAP-AC-Pro','UAP-AC-Lite','UAP-AC-LR','UAP-AC-HD','UAP-AC-SHD','UAP-AC-M','UAP-AC-M-Pro','UAP-nanoHD','UAP-FlexHD','UAP-IW-HD','UAP-BeaconHD','U6-Lite','U6-LR','U6-Pro','U6-Plus','U6-Enterprise','U6-Mesh','U7-Pro'];
+const LS={get(k,d){try{const v=localStorage.getItem('uap_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('uap_'+k,JSON.stringify(v))}catch(e){}}};
+const coll=new Intl.Collator('fr',{numeric:true,sensitivity:'base'});
+const items=new Map(),purl=new Map();
+let idb=null,cfg={site:'',objectif:100,by:'',foot:''},filt='all',q='',cur=null,curBlob=null,curUrl='',etat='ok',delArm=false,ready=null;
+
+$('#dl-mod').innerHTML=MODS.map(m=>`<option value="${m}">`).join('');
+$('#f-etat').innerHTML=Object.entries(ETATS).map(([k,v])=>`<button type="button" data-v="${k}" class="${k==='ok'?'':'b'}" aria-pressed="false">${v}</button>`).join('');
+
+/* ---------- stockage local (IndexedDB) ---------- */
+function openDB(){return new Promise((ok,ko)=>{const r=indexedDB.open('releve-uap',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('uap',{keyPath:'id'});d.createObjectStore('photos');d.createObjectStore('kv')};r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)})}
+function op(store,mode,f){return new Promise((ok,ko)=>{if(!idb){ko(new Error('stockage indisponible'));return}const t=idb.transaction(store,mode),rq=f(t.objectStore(store));t.oncomplete=()=>ok(rq&&rq.result);t.onerror=t.onabort=()=>ko(t.error)})}
+const putRec=r=>op('uap','readwrite',s=>s.put(r));
+const putPh=(id,b)=>op('photos','readwrite',s=>s.put(b,id));
+const getPh=id=>op('photos','readonly',s=>s.get(id));
+async function phUrl(id){if(purl.has(id))return purl.get(id);const b=await getPh(id);if(!b)return'';const u=URL.createObjectURL(b);purl.set(id,u);return u}
+const note=t=>{$('#note').textContent=t};
+const fail=e=>note("Erreur d'enregistrement sur le téléphone : "+((e&&e.message)||e||'inconnue')+'. Fais une sauvegarde complète.');
+
+const isDone=r=>!!r.etat,isBad=r=>r.etat&&r.etat!=='ok';
+const all=()=>[...items.values()];
+const sorted=()=>all().sort((a,b)=>coll.compare(a.rep||'~',b.rep||'~')||(a.at||0)-(b.at||0));
+const where=r=>[r.bat&&'Bât. '+r.bat,r.niv&&'niv. '+r.niv,r.loc].filter(Boolean).join(' · ');
+
+function render(){
+ const a=all(),done=a.filter(isDone).length,bad=a.filter(isBad).length,tgt=Math.max(+cfg.objectif||0,a.length,1);
+ $('#s-done').textContent=done;$('#s-tot').textContent=`/ ${tgt} relevées`;
+ $('#s-bar').style.width=Math.min(100,done/tgt*100)+'%';
+ $('#s-todo').textContent=`${Math.max(0,tgt-done)} à faire`;
+ $('#s-anom').textContent=bad?`${bad} anomalie${bad>1?'s':''}`:'';$('#s-anom').className=bad?'r':'';
+ $('#h-site').textContent='STMicroelectronics'+(cfg.site?' · '+cfg.site:'');
+ const qq=q.trim().toLowerCase().replace(/[:\-\s]/g,'');
+ const rows=sorted().filter(r=>filt==='all'||(filt==='todo'&&!isDone(r))||(filt==='done'&&isDone(r))||(filt==='anom'&&isBad(r)))
+  .filter(r=>!qq||[r.rep,r.bat,r.niv,r.loc,r.sn,r.mac,r.mod,r.com].join(' ').toLowerCase().replace(/[:\-\s]/g,'').includes(qq));
+ $('#rows').innerHTML=rows.map(r=>`<button class="row ${isBad(r)?'bad':isDone(r)?'ok':''}" data-id="${esc(r.id)}">
+  <span><b>${esc(r.rep||'Sans repère')}</b><br><span class="l">${esc(where(r)||r.mod||'')}</span></span>
+  <span class="c">${r.sn?'S/N '+esc(r.sn)+'<br>':''}${r.mac?esc(r.mac)+'<br>':''}<span class="pill ${isBad(r)?'bad':isDone(r)?'':'todo'}">${isDone(r)?esc(ETATS[r.etat]||r.etat):'À relever'}</span></span></button>`).join('');
+ $('#empty').hidden=a.length>0;
+ $('#dl-rep').innerHTML=a.filter(r=>!isDone(r)&&r.rep).map(r=>`<option value="${esc(r.rep)}">`).join('');
+}
+
+/* ---------- formulaire ---------- */
+const F=k=>$('#f-'+k);
+const FIELDS=['rep','bat','niv','loc','mod','sn','mac','com'];
+function setEtat(v){etat=v;for(const b of $('#f-etat').children)b.setAttribute('aria-pressed',b.dataset.v===v)}
+function openForm(r){
+ cur=r?{...r}:null;curBlob=null;delArm=false;
+ const last=LS.get('last',{}),base=r||{bat:last.bat,niv:last.niv,mod:last.mod};
+ FIELDS.forEach(k=>F(k).value=base[k]||'');
+ setEtat(r&&r.etat?r.etat:'ok');
+ $('#f-title').textContent=r?(r.rep||'Antenne'):'Nouvelle antenne';
+ F('img').hidden=true;if(r&&r.ph)phUrl(r.id).then(u=>{if(u&&cur&&cur.id===r.id&&!curBlob){F('img').src=u;F('img').hidden=false}}).catch(()=>{});
+ $('#chips').innerHTML='';$('#scanmsg').textContent='';$('#f-msg').textContent='';
+ F('del').hidden=!r;F('del').textContent='Supprimer cette antenne';
+ dupCheck();$('#sheet').hidden=false;document.body.style.overflow='hidden';$('#sheet').scrollTop=0;
+}
+function closeForm(){$('#sheet').hidden=true;document.body.style.overflow='';cur=null}
+const normMac=t=>{const h=String(t||'').replace(/[^0-9a-f]/gi,'');return /^[0-9a-f]{12}$/i.test(h)?h.toUpperCase().match(/../g).join(':'):''};
+const findMac=t=>{const m=String(t).replace(/\s/g,'').match(/(?:^|[^0-9A-F])((?:[0-9A-F]{2}[:\-]?){5}[0-9A-F]{2})(?![0-9A-F])/i);return m?normMac(m[1]):''};
+function dupCheck(){
+ const id=cur&&cur.id,a=all().filter(r=>r.id!==id);
+ const sn=F('sn').value.trim().toUpperCase(),mac=normMac(F('mac').value);
+ const ds=sn&&a.find(r=>(r.sn||'').toUpperCase()===sn),dm=mac&&a.find(r=>normMac(r.mac)===mac);
+ $('#w-sn').textContent=ds?`Ce S/N est déjà relevé sur ${ds.rep||'une autre antenne'}.`:'';
+ $('#w-mac').textContent=dm?`Cette MAC est déjà relevée sur ${dm.rep||'une autre antenne'}.`:'';
+}
+function adoptRep(){
+ const v=F('rep').value.trim().toLowerCase();if(!v)return;
+ const m=all().find(r=>(r.rep||'').trim().toLowerCase()===v&&(!cur||r.id!==cur.id));
+ if(!m||(cur&&cur.id&&isDone(cur)))return;
+ cur={...m};['bat','niv','loc'].forEach(k=>{if(m[k])F(k).value=m[k]});
+ if(m.mod&&!F('mod').value)F('mod').value=m.mod;
+ F('del').hidden=false;$('#f-title').textContent=m.rep;dupCheck();
+}
+function collect(){
+ const r={...(cur||{})};
+ FIELDS.forEach(k=>r[k]=F(k).value.trim());
+ r.sn=r.sn.toUpperCase();if(normMac(r.mac))r.mac=normMac(r.mac);
+ if(!r.rep&&!r.sn&&!r.mac){$('#f-msg').textContent='Mets au moins un repère, un N° de série ou une MAC.';return null}
+ r.etat=etat;r.id=r.id||'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+ r.at=cur&&cur.at&&isDone(cur)?cur.at:Date.now();r.maj=Date.now();
+ r.by=cfg.by||'';
+ LS.set('last',{bat:r.bat,niv:r.niv,mod:r.mod});
+ return r;
+}
+async function submit(next){
+ const r=collect();if(!r)return;
+ const blob=curBlob;if(blob)r.ph=1;
+ closeForm();if(next)$('#cam').click();
+ items.set(r.id,r);render();
+ try{if(blob){await putPh(r.id,blob);if(purl.has(r.id)){URL.revokeObjectURL(purl.get(r.id));purl.delete(r.id)}}await putRec(r)}catch(e){fail(e)}
+}
+
+/* ---------- photo + lecture des codes ---------- */
+const loadImg=src=>new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=src});
+function scaled(img,max){const W=img.naturalWidth||img.width,H=img.naturalHeight||img.height,k=Math.min(1,max/Math.max(W,H)),c=document.createElement('canvas');c.width=Math.round(W*k);c.height=Math.round(H*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c}
+const libs={};
+function loadLib(src,glob){return libs[src]||(libs[src]=new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=()=>ok(glob?window[glob]:true);s.onerror=()=>{delete libs[src];ko(new Error('lib'))};document.head.appendChild(s)}))}
+function zxRead(Z,cv){
+ const w=cv.width,h=cv.height,d=cv.getContext('2d').getImageData(0,0,w,h).data,lum=new Uint8ClampedArray(w*h);
+ for(let i=0,j=0;i<lum.length;i++,j+=4)lum[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;
+ const hints=new Map();hints.set(Z.DecodeHintType.TRY_HARDER,true);
+ hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.CODE_39,Z.BarcodeFormat.QR_CODE,Z.BarcodeFormat.DATA_MATRIX,Z.BarcodeFormat.EAN_13]);
+ const rd=new Z.MultiFormatReader();rd.setHints(hints);const res=new Set();
+ const band=(y0,bh)=>{try{const s=new Z.RGBLuminanceSource(lum.slice(y0*w,(y0+bh)*w),w,bh);res.add(rd.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(s))).getText().trim())}catch(e){}finally{rd.reset()}};
+ band(0,h);for(const n of[3,5]){const bh=Math.floor(h*2/(n+1));for(let i=0;i<n;i++){const y=Math.floor(i*bh/2);band(y,Math.min(bh,h-y))}}
+ return[...res];
+}
+async function readCodes(cv){
+ const out=new Set();
+ if('BarcodeDetector'in window){try{(await new BarcodeDetector().detect(cv)).forEach(x=>x.rawValue&&out.add(x.rawValue.trim()))}catch(e){}}
+ if(out.size<2){try{const Z=await loadLib('lib/zxing.min.js','ZXing');zxRead(Z,cv).forEach(t=>out.add(t));
+  if(!out.size){const r=document.createElement('canvas');r.width=cv.height;r.height=cv.width;const x=r.getContext('2d');x.translate(r.width,0);x.rotate(Math.PI/2);x.drawImage(cv,0,0);zxRead(Z,r).forEach(t=>out.add(t))}}catch(e){}}
+ return[...out].filter(Boolean);
+}
+async function onPhoto(file){
+ $('#scanmsg').textContent='Lecture des codes-barres…';$('#chips').innerHTML='';
+ const u=URL.createObjectURL(file);
+ try{
+  const img=await loadImg(u);
+  const sm=scaled(img,1100);curBlob=await new Promise(r=>sm.toBlob(r,'image/jpeg',.72));
+  if(curUrl)URL.revokeObjectURL(curUrl);curUrl=URL.createObjectURL(curBlob);F('img').src=curUrl;F('img').hidden=false;
+  await new Promise(r=>setTimeout(r,40));
+  const codes=await readCodes(scaled(img,1600));
+  let gotSn=false,gotMac=false;
+  for(const c of codes){const m=normMac(c);if(m&&!gotMac){F('mac').value=m;gotMac=true}else if(!m&&!gotSn){const fm=findMac(c);if(fm&&!gotMac){F('mac').value=fm;gotMac=true}else{F('sn').value=c.toUpperCase();gotSn=true}}}
+  $('#scanmsg').textContent=codes.length?`${codes.length} code${codes.length>1?'s':''} lu${codes.length>1?'s':''} : vérifie, et touche S/N ou MAC pour corriger.`:"Aucun code lu. Rapproche-toi de l'étiquette, bien à plat et éclairée, ou tape les numéros.";
+  $('#chips').innerHTML=codes.map((c,i)=>`<div class="chip"><code>${esc(c)}</code><button type="button" data-i="${i}" data-t="sn">S/N</button><button type="button" data-i="${i}" data-t="mac">MAC</button></div>`).join('');
+  $('#chips').codes=codes;dupCheck();
+ }catch(e){$('#scanmsg').textContent='Photo illisible, réessaie.'}
+ finally{URL.revokeObjectURL(u)}
+}
+
+/* ---------- fichiers à envoyer ---------- */
+const emsg=t=>{$('#exp-msg').textContent=t};
+function offer(name,blob){
+ if(ready)URL.revokeObjectURL(ready.url);
+ ready={name,blob,url:URL.createObjectURL(blob),file:new File([blob],name,{type:blob.type})};
+ $('#r-name').textContent=name;$('#r-dl').href=ready.url;$('#r-dl').download=name;
+ let can=false;try{can=!!(navigator.canShare&&navigator.canShare({files:[ready.file]}))}catch(e){}
+ $('#r-share').hidden=!can;$('#ready').hidden=false;emsg('Fichier prêt.');$('#ready').scrollIntoView({block:'nearest'});
+}
+$('#r-share').onclick=async()=>{if(!ready)return;try{await navigator.share({files:[ready.file],title:ready.name})}catch(e){if(e&&e.name!=='AbortError')emsg('Partage impossible : utilise « Télécharger ».')}};
+
+const fname=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return`Releve_UAP_ST${cfg.site?'_'+cfg.site.replace(/[^\w-]+/g,'_'):''}_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`};
+const fdate=t=>t?new Date(t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'';
+const COLS=['N°','Repère','Bâtiment','Niveau','Local / zone','Modèle','N° de série','Adresse MAC','État','Commentaire','Date du relevé','Relevé par'];
+const line=(r,i)=>[i+1,r.rep||'',r.bat||'',r.niv||'',r.loc||'',r.mod||'',r.sn||'',r.mac||'',isDone(r)?ETATS[r.etat]||r.etat:'À relever',r.com||'',fdate(isDone(r)&&r.at),r.by||''];
+function stats(a){const by={};for(const r of a){const k=r.bat||'Sans bâtiment';by[k]=by[k]||{t:0,d:0,b:0};by[k].t++;if(isDone(r))by[k].d++;if(isBad(r))by[k].b++}return by}
+async function xls(){
+ emsg('Préparation du tableau…');$('#ready').hidden=true;
+ try{
+  const X=await loadLib('lib/xlsx.full.min.js','XLSX');
+  const a=sorted(),wb=X.utils.book_new();
+  const ws=X.utils.aoa_to_sheet([COLS,...a.map(line)]);ws['!cols']=[5,14,10,8,18,14,18,19,18,30,16,14].map(w=>({wch:w}));ws['!autofilter']={ref:ws['!ref']};
+  X.utils.book_append_sheet(wb,ws,'Relevé');
+  const by=stats(a),done=a.filter(isDone).length;
+  const syn=[['Relevé antennes UAP — STMicroelectronics'+(cfg.site?' '+cfg.site:'')],['Date',new Date().toLocaleDateString('fr-FR')],['Prévues',Math.max(+cfg.objectif||0,a.length)],['Relevées',done],[],['État','Nombre'],...Object.entries(ETATS).map(([k,v])=>[v,a.filter(r=>r.etat===k).length]),['À relever',a.filter(r=>!isDone(r)).length],[],['Bâtiment','Antennes','Relevées','Anomalies'],...Object.entries(by).sort((x,y)=>coll.compare(x[0],y[0])).map(([k,v])=>[k,v.t,v.d,v.b])];
+  const s2=X.utils.aoa_to_sheet(syn);s2['!cols']=[{wch:34},{wch:12},{wch:10},{wch:10}];X.utils.book_append_sheet(wb,s2,'Synthèse');
+  offer(fname()+'.xlsx',new Blob([X.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+ }catch(e){emsg('Impossible de préparer le fichier Excel.')}
+}
+async function pdf(){
+ emsg('Préparation du rapport…');$('#ready').hidden=true;
+ try{
+  await loadLib('lib/jspdf.umd.min.js');await loadLib('lib/jspdf.plugin.autotable.min.js');
+  const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),B=[11,85,196],R=[228,0,43];
+  const a=sorted(),done=a.filter(isDone),bad=a.filter(isBad),tgt=Math.max(+cfg.objectif||0,a.length);
+  doc.setFillColor(...B);doc.rect(0,0,210,30,'F');doc.setTextColor(255);
+  doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text('Relevé des antennes UAP',14,14);
+  doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text('BTLS - Basse Tension Lamberton Solutions',14,22);
+  doc.text(new Date().toLocaleDateString('fr-FR'),196,22,{align:'right'});
+  doc.setDrawColor(210);doc.roundedRect(14,36,182,22,2,2);
+  doc.setFontSize(9);doc.setTextColor(110);doc.text('CLIENT',18,42);doc.text('SITE',80,42);doc.text('INTERVENANT',138,42);
+  doc.setFontSize(11);doc.setTextColor(20);doc.setFont('helvetica','bold');
+  doc.text('STMicroelectronics',18,49);doc.text(cfg.site||'-',80,49);doc.text(cfg.by||'BTLS',138,49);
+  doc.setFont('helvetica','normal');
+  const pl=n=>n>1?'s':'';
+  doc.text([`J'ai relevé ${done.length} antenne${pl(done.length)} sur ${tgt} prévue${pl(tgt)}.`,bad.length?`${bad.length} antenne${pl(bad.length)} n'${bad.length>1?'ont':'a'} pas pu être relevée${pl(bad.length)} normalement (détail plus bas).`:'Aucune anomalie relevée.'],14,68);
+  const etatRows=[...Object.entries(ETATS).map(([k,v])=>[v,a.filter(r=>r.etat===k).length]),['À relever',a.filter(r=>!isDone(r)).length]].filter(x=>x[1]);
+  doc.autoTable({startY:78,head:[['État','Nombre']],body:etatRows,theme:'grid',headStyles:{fillColor:B},styles:{fontSize:9},margin:{left:14},tableWidth:80});
+  const y1=doc.lastAutoTable.finalY;
+  const bys=Object.entries(stats(a)).sort((x,y)=>coll.compare(x[0],y[0])).map(([k,v])=>[k,v.t,v.d,v.b]);
+  doc.autoTable({startY:78,head:[['Bâtiment','Antennes','Relevées','Anomalies']],body:bys,theme:'grid',headStyles:{fillColor:B},styles:{fontSize:9},margin:{left:104},tableWidth:92});
+  doc.autoTable({startY:Math.max(y1,doc.lastAutoTable.finalY)+10,head:[['N°','Repère','Bât.','Niv.','Local','Modèle','N° de série','Adresse MAC','État']],
+   body:a.map((r,i)=>line(r,i).slice(0,9)),theme:'striped',headStyles:{fillColor:B},styles:{fontSize:7.5,cellPadding:1.4},columnStyles:{0:{cellWidth:8},6:{font:'courier'},7:{font:'courier'}},
+   didParseCell:c=>{if(c.section==='body'&&c.column.index===8&&isBad(a[c.row.index])){c.cell.styles.textColor=R;c.cell.styles.fontStyle='bold'}},margin:{left:14,right:14}});
+  const ar=a.filter(r=>isBad(r)||r.com);
+  if(ar.length)doc.autoTable({startY:doc.lastAutoTable.finalY+10,head:[['Repère','Emplacement','État','Commentaire']],body:ar.map(r=>[r.rep||'',where(r),isDone(r)?ETATS[r.etat]:'À relever',r.com||'']),theme:'grid',headStyles:{fillColor:R},styles:{fontSize:8.5},margin:{left:14,right:14}});
+  if($('#x-ph').checked){
+   const ph=a.filter(r=>r.ph);
+   if(ph.length){
+    doc.addPage();doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(20);doc.text('Photos des étiquettes',14,18);
+    const cw=58,chh=52,gx=6;let n=0;
+    for(const r of ph){
+     emsg(`Ajout des photos… ${n+1}/${ph.length}`);
+     if(n&&n%12===0)doc.addPage();
+     const x=14+(n%3)*(cw+gx),y=26+(Math.floor(n/3)%4)*(chh+12);
+     try{const im=await loadImg(await phUrl(r.id)),c=scaled(im,700),k=Math.min(cw/c.width,chh/c.height);
+      doc.addImage(c.toDataURL('image/jpeg',.7),'JPEG',x+(cw-c.width*k)/2,y,c.width*k,c.height*k)}catch(e){doc.setDrawColor(200);doc.rect(x,y,cw,chh)}
+     doc.setTextColor(20);doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.text(r.rep||'Sans repère',x,y+chh+4);
+     doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.text((r.sn?'S/N '+r.sn:'')+(r.mac?'  '+r.mac:''),x,y+chh+8,{maxWidth:cw});
+     n++;
+    }
+   }
+  }
+  const np=doc.getNumberOfPages(),foot=cfg.foot||'BTLS - Basse Tension Lamberton Solutions';
+  for(let i=1;i<=np;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(120);doc.setFont('helvetica','normal');
+   doc.text(foot,14,290,{maxWidth:160});doc.text(`${i} / ${np}`,196,290,{align:'right'})}
+  offer(fname()+'.pdf',doc.output('blob'));
+ }catch(e){emsg('Impossible de préparer le PDF.')}
+}
+async function copyTab(){
+ const t=[COLS,...sorted().map(line)].map(r=>r.map(v=>String(v).replace(/[\t\n]/g,' ')).join('\t')).join('\n');
+ try{await navigator.clipboard.writeText(t);emsg('Tableau copié : colle-le directement dans Excel.')}catch(e){emsg("La copie a été refusée par l'appareil.")}
+}
+
+/* ---------- sauvegarde complète ---------- */
+const toData=b=>new Promise((ok,ko)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=ko;f.readAsDataURL(b)});
+function toBlob(d){const[h,b]=d.split(','),s=atob(b),a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return new Blob([a],{type:(h.match(/:(.*?);/)||[])[1]||'image/jpeg'})}
+const smsg=t=>{$('#s-msg').textContent=t};
+async function backup(){
+ smsg('Préparation de la sauvegarde…');
+ try{
+  const photos={};for(const r of all())if(r.ph){const b=await getPh(r.id);if(b)photos[r.id]=await toData(b)}
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  const name=`Sauvegarde_releve_UAP_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}h${p(d.getMinutes())}.json`;
+  offer(name,new Blob([JSON.stringify({app:'releve-uap',v:1,cfg,items:all(),photos})],{type:'application/json'}));
+  smsg(`Sauvegarde prête (${all().length} antennes) : touche « Envoyer / Enregistrer » dans Rapport.`);
+ }catch(e){smsg('Sauvegarde impossible : '+((e&&e.message)||e))}
+}
+async function restore(file){
+ try{
+  const d=JSON.parse(await file.text());if(d.app!=='releve-uap'||!Array.isArray(d.items))throw new Error("ce fichier n'est pas une sauvegarde de cette appli");
+  for(const r of d.items){if(!r||!r.id)continue;await putRec(r);items.set(r.id,r);if(d.photos&&d.photos[r.id]){await putPh(r.id,toBlob(d.photos[r.id]));purl.delete(r.id)}}
+  if(d.cfg){cfg={...cfg,...d.cfg};fillCfg();await saveCfg()}
+  render();smsg(`${d.items.length} antennes restaurées.`);
+ }catch(e){smsg('Restauration impossible : '+((e&&e.message)||e))}
+}
+
+/* ---------- liste prévue + réglages ---------- */
+async function importList(){
+ const lines=$('#c-imp').value.split(/\r?\n/).map(l=>l.split(/\t|;/).map(s=>s.trim())).filter(c=>c[0]);
+ if(lines.length&&/rep[eè]re|^nom$|^id$/i.test(lines[0][0]))lines.shift();
+ const have=new Set(all().map(r=>(r.rep||'').toLowerCase()));let n=0;
+ try{
+  for(const[rep,bat,niv,loc]of lines){if(have.has(rep.toLowerCase()))continue;have.add(rep.toLowerCase());
+   const r={id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),rep,bat:bat||'',niv:niv||'',loc:loc||'',etat:'',plan:true,at:0};
+   await putRec(r);items.set(r.id,r);n++}
+ }catch(e){fail(e)}
+ $('#c-msg').textContent=n?`${n} antenne${n>1?'s':''} ajoutée${n>1?'s':''} à la liste.`:'Rien de nouveau à importer.';if(n)$('#c-imp').value='';
+ if(n&&(+cfg.objectif||0)<all().length){cfg.objectif=all().length;fillCfg();await saveCfg()}
+ render();
+}
+async function saveCfg(){render();try{await op('kv','readwrite',s=>s.put(cfg,'cfg'))}catch(e){fail(e)}}
+function fillCfg(){$('#c-site').value=cfg.site||'';$('#c-obj').value=cfg.objectif||'';$('#c-by').value=cfg.by||'';$('#c-foot').value=cfg.foot||''}
+
+/* ---------- événements ---------- */
+$('#b-scan').onclick=()=>$('#cam').click();
+$('#b-man').onclick=()=>openForm(null);
+$('#f-shot').onclick=()=>$('#cam').click();
+$('#cam').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if($('#sheet').hidden)openForm(null);onPhoto(f)};
+$('#f-close').onclick=closeForm;
+$('#f-save').onclick=()=>submit(false);
+$('#f-next').onclick=()=>submit(true);
+$('#f-etat').onclick=e=>{const b=e.target.closest('button');if(b)setEtat(b.dataset.v)};
+$('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const c=$('#chips').codes[+b.dataset.i];if(b.dataset.t==='mac')F('mac').value=normMac(c)||findMac(c)||c;else F('sn').value=c.toUpperCase();dupCheck()};
+F('sn').oninput=dupCheck;F('mac').oninput=dupCheck;F('rep').onchange=adoptRep;
+F('mac').onblur=()=>{const m=normMac(F('mac').value);if(m)F('mac').value=m};
+F('del').onclick=async()=>{if(!cur)return;if(!delArm){delArm=true;F('del').textContent='Confirmer la suppression';return}
+ const id=cur.id;closeForm();items.delete(id);render();
+ try{await op('uap','readwrite',s=>s.delete(id));await op('photos','readwrite',s=>s.delete(id))}catch(e){fail(e)}};
+$('#rows').onclick=e=>{const b=e.target.closest('.row');if(!b)return;const r=items.get(b.dataset.id);if(r)openForm(r)};
+$('#q').oninput=e=>{q=e.target.value;render()};
+$('#filt').onclick=e=>{const b=e.target.closest('button');if(!b)return;filt=b.dataset.f;for(const x of $('#filt').children)x.setAttribute('aria-pressed',x===b);render()};
+$('#x-xls').onclick=xls;$('#x-pdf').onclick=pdf;$('#x-copy').onclick=copyTab;
+$('#c-site').onchange=e=>{cfg.site=e.target.value.trim();saveCfg()};
+$('#c-obj').onchange=e=>{cfg.objectif=Math.max(1,parseInt(e.target.value)||100);saveCfg()};
+$('#c-by').onchange=e=>{cfg.by=e.target.value.trim();saveCfg()};
+$('#c-foot').onchange=e=>{cfg.foot=e.target.value.trim();saveCfg()};
+$('#c-go').onclick=importList;
+$('#b-save').onclick=backup;
+$('#b-rest').onclick=()=>$('#restf').click();
+$('#restf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)restore(f)};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheet').hidden)closeForm()});
+
+/* ---------- démarrage ---------- */
+render();
+(async()=>{
+ try{
+  idb=await openDB();
+  const recs=await op('uap','readonly',s=>s.getAll());recs.forEach(r=>items.set(r.id,r));
+  const c=await op('kv','readonly',s=>s.get('cfg'));if(c)cfg={...cfg,...c};
+  fillCfg();render();
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+ }catch(e){note("Le stockage du téléphone est inaccessible (navigation privée ?) : rien ne pourra être enregistré.")}
+})();
+const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+if(!standalone&&/iPhone|iPad|iPod/.test(navigator.userAgent))$('#inst').textContent="Avant d'aller sur site : touche Partager puis « Sur l'écran d'accueil », et ouvre l'appli depuis son icône. Elle marchera sans réseau et Safari ne videra pas tes relevés.";
+if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
