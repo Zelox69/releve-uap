@@ -91,6 +91,10 @@ fieldset{border:0;padding:0;margin:0}legend{font-size:14px;font-weight:600;color
 .fa button{min-height:56px;font-size:17px}
 #f-del{background:transparent;color:var(--red);border-color:var(--red);justify-self:start}
 #f-msg{color:var(--red);font-weight:600;margin:0}#f-msg:empty{display:none}
+#vues{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}#vues:empty{display:none}
+.vu{position:relative}.vu img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block;background:#000}
+.vu button{position:absolute;top:4px;right:4px;min-height:36px;padding:2px 8px;font-size:13px;background:rgba(0,0,0,.65);color:#fff;border:0}
+button:disabled{opacity:.45;cursor:default}
 </style>
 </head>
 <body>
@@ -137,7 +141,7 @@ fieldset{border:0;padding:0;margin:0}legend{font-size:14px;font-weight:600;color
   <button id="x-xls" class="sec">Tableau Excel</button>
   <button id="x-copy">Copier le tableau</button>
  </div>
- <label class="chk"><input type="checkbox" id="x-ph" checked>Joindre les photos d'étiquettes au PDF</label>
+ <label class="chk"><input type="checkbox" id="x-ph" checked>Joindre les photos au PDF (étiquettes et vues d'ensemble)</label>
  <p id="exp-msg" class="mute" role="status"></p>
  <div id="ready" hidden>
   <b id="r-name"></b>
@@ -174,6 +178,12 @@ fieldset{border:0;padding:0;margin:0}legend{font-size:14px;font-weight:600;color
    <p id="scanmsg" class="mute" role="status" style="margin:0"></p>
    <div id="chips"></div>
   </div>
+  <fieldset><legend>Vue d'ensemble de l'installation (3 photos max)</legend>
+   <div id="vues"></div>
+   <div class="g2" style="margin:0"><button type="button" id="v-cam" class="sec">Prendre une photo</button><button type="button" id="v-gal">Depuis mes photos</button></div>
+  </fieldset>
+  <input id="vcam" type="file" accept="image/*" capture="environment" hidden>
+  <input id="vgal" type="file" accept="image/*" multiple hidden>
   <label>Repère de l'antenne<input id="f-rep" list="dl-rep" autocomplete="off" placeholder="ex. AP-B2-014"></label>
   <div class="g3"><label>Bâtiment<input id="f-bat" autocomplete="off"></label><label>Niveau<input id="f-niv" autocomplete="off"></label><label>Local / zone<input id="f-loc" autocomplete="off"></label></div>
   <label>Modèle<input id="f-mod" list="dl-mod" autocomplete="off" placeholder="ex. UAP-AC-Pro"></label>
@@ -200,6 +210,7 @@ const MODS=['UAP-AC-Pro','UAP-AC-Lite','UAP-AC-LR','UAP-AC-HD','UAP-AC-SHD','UAP
 const LS={get(k,d){try{const v=localStorage.getItem('uap_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('uap_'+k,JSON.stringify(v))}catch(e){}}};
 const coll=new Intl.Collator('fr',{numeric:true,sensitivity:'base'});
 const items=new Map(),purl=new Map();
+const VMAX=3;let vues=[],vDel=[];
 let idb=null,cfg={site:'',objectif:100,by:'',foot:''},filt='all',q='',cur=null,curBlob=null,curUrl='',etat='ok',delArm=false,ready=null;
 
 $('#dl-mod').innerHTML=MODS.map(m=>`<option value="${m}">`).join('');
@@ -218,6 +229,7 @@ const fail=e=>note("Erreur d'enregistrement sur le téléphone : "+((e&&e.messag
 const isDone=r=>!!r.etat,isBad=r=>r.etat&&r.etat!=='ok';
 const all=()=>[...items.values()];
 const sorted=()=>all().sort((a,b)=>coll.compare(a.rep||'~',b.rep||'~')||(a.at||0)-(b.at||0));
+const vn=r=>{const n=(r.vu||[]).length;return n?` · ${n} vue${n>1?'s':''}`:''};
 const where=r=>[r.bat&&'Bât. '+r.bat,r.niv&&'niv. '+r.niv,r.loc].filter(Boolean).join(' · ');
 
 function render(){
@@ -231,7 +243,7 @@ function render(){
  const rows=sorted().filter(r=>filt==='all'||(filt==='todo'&&!isDone(r))||(filt==='done'&&isDone(r))||(filt==='anom'&&isBad(r))||(filt==='nrep'&&!r.rep))
   .filter(r=>!qq||[r.rep,r.bat,r.niv,r.loc,r.sn,r.mac,r.mod,r.com].join(' ').toLowerCase().replace(/[:\-\s]/g,'').includes(qq));
  $('#rows').innerHTML=rows.map(r=>`<button class="row ${isBad(r)?'bad':isDone(r)?'ok':''}" data-id="${esc(r.id)}">
-  <span><b>${esc(r.rep||'Sans repère')}</b><br><span class="l">${esc(where(r)||r.mod||'')}</span></span>
+  <span><b>${esc(r.rep||'Sans repère')}</b><br><span class="l">${esc(where(r)||r.mod||'')}${vn(r)}</span></span>
   <span class="c">${r.sn?'S/N '+esc(r.sn)+'<br>':''}${r.mac?esc(r.mac)+'<br>':''}<span class="pill ${isBad(r)?'bad':isDone(r)?'':'todo'}">${isDone(r)?esc(ETATS[r.etat]||r.etat):'À relever'}</span></span></button>`).join('');
  $('#empty').hidden=a.length>0;
  $('#dl-rep').innerHTML=a.filter(r=>!isDone(r)&&r.rep).map(r=>`<option value="${esc(r.rep)}">`).join('');
@@ -250,6 +262,7 @@ function openForm(r){
  F('img').hidden=true;if(r&&r.ph)phUrl(r.id).then(u=>{if(u&&cur&&cur.id===r.id&&!curBlob){F('img').src=u;F('img').hidden=false}}).catch(()=>{});
  $('#chips').innerHTML='';$('#scanmsg').textContent='';$('#f-msg').textContent='';
  F('del').hidden=!r;F('del').textContent='Supprimer cette antenne';
+ vues=(r&&r.vu||[]).map(key=>({key}));vDel=[];drawVues();
  dupCheck();$('#sheet').hidden=false;document.body.style.overflow='hidden';$('#sheet').scrollTop=0;
 }
 function closeForm(){$('#sheet').hidden=true;document.body.style.overflow='';cur=null}
@@ -284,9 +297,30 @@ function collect(){
 async function submit(next){
  const r=collect();if(!r)return;
  const blob=curBlob;if(blob)r.ph=1;
+ const nv=vues.map((v,i)=>({...v,key:v.key||r.id+'_v'+Date.now().toString(36)+i})),dv=vDel.slice();
+ r.vu=nv.map(v=>v.key);
  closeForm();if(next)$('#cam').click();
  items.set(r.id,r);render();
- try{if(blob){await putPh(r.id,blob);if(purl.has(r.id)){URL.revokeObjectURL(purl.get(r.id));purl.delete(r.id)}}await putRec(r)}catch(e){fail(e)}
+ try{
+  if(blob){await putPh(r.id,blob);if(purl.has(r.id)){URL.revokeObjectURL(purl.get(r.id));purl.delete(r.id)}}
+  for(const v of nv)if(v.blob){await putPh(v.key,v.blob);purl.set(v.key,v.url)}
+  for(const k of dv){await op('photos','readwrite',s=>s.delete(k));if(purl.has(k)){URL.revokeObjectURL(purl.get(k));purl.delete(k)}}
+  await putRec(r);
+ }catch(e){fail(e)}
+}
+function drawVues(){
+ $('#vues').innerHTML=vues.map((v,i)=>`<div class="vu"><img alt="Vue d'ensemble ${i+1}" data-i="${i}"><button type="button" data-i="${i}">Retirer</button></div>`).join('');
+ vues.forEach((v,i)=>{const im=$('#vues').querySelector(`img[data-i="${i}"]`);if(v.url)im.src=v.url;else phUrl(v.key).then(u=>{if(u)im.src=u}).catch(()=>{})});
+ const full=vues.length>=VMAX;$('#v-cam').disabled=full;$('#v-gal').disabled=full;
+}
+async function addVues(files){
+ for(const f of files){
+  if(vues.length>=VMAX){$('#f-msg').textContent=`3 photos de vue d'ensemble maximum : les autres n'ont pas été ajoutées.`;break}
+  const u=URL.createObjectURL(f);
+  try{const im=await loadImg(u),c=scaled(im,1280),blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.72));vues.push({blob,url:URL.createObjectURL(blob)})}catch(e){}
+  finally{URL.revokeObjectURL(u)}
+  drawVues();
+ }
 }
 
 /* ---------- photo + lecture des codes ---------- */
@@ -365,15 +399,15 @@ $('#r-share').onclick=async()=>{if(!ready)return;try{await navigator.share({file
 
 const fname=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return`Releve_UAP_ST${cfg.site?'_'+cfg.site.replace(/[^\w-]+/g,'_'):''}_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`};
 const fdate=t=>t?new Date(t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'';
-const COLS=['N°','Repère','Bâtiment','Niveau','Local / zone','Modèle','N° de série','Adresse MAC','État','Commentaire','Date du relevé','Relevé par'];
-const line=(r,i)=>[i+1,r.rep||'',r.bat||'',r.niv||'',r.loc||'',r.mod||'',r.sn||'',r.mac||'',isDone(r)?ETATS[r.etat]||r.etat:'À relever',r.com||'',fdate(isDone(r)&&r.at),r.by||''];
+const COLS=['N°','Repère','Bâtiment','Niveau','Local / zone','Modèle','N° de série','Adresse MAC','État','Commentaire','Date du relevé','Relevé par',"Photos d'ensemble"];
+const line=(r,i)=>[i+1,r.rep||'',r.bat||'',r.niv||'',r.loc||'',r.mod||'',r.sn||'',r.mac||'',isDone(r)?ETATS[r.etat]||r.etat:'À relever',r.com||'',fdate(isDone(r)&&r.at),r.by||'',(r.vu||[]).length];
 function stats(a){const by={};for(const r of a){const k=r.bat||'Sans bâtiment';by[k]=by[k]||{t:0,d:0,b:0};by[k].t++;if(isDone(r))by[k].d++;if(isBad(r))by[k].b++}return by}
 async function xls(){
  emsg('Préparation du tableau…');$('#ready').hidden=true;
  try{
   const X=await loadLib('lib/xlsx.full.min.js','XLSX');
   const a=sorted(),wb=X.utils.book_new();
-  const ws=X.utils.aoa_to_sheet([COLS,...a.map(line)]);ws['!cols']=[5,14,10,8,18,14,18,19,18,30,16,14].map(w=>({wch:w}));ws['!autofilter']={ref:ws['!ref']};
+  const ws=X.utils.aoa_to_sheet([COLS,...a.map(line)]);ws['!cols']=[5,14,10,8,18,14,18,19,18,30,16,14,10].map(w=>({wch:w}));ws['!autofilter']={ref:ws['!ref']};
   X.utils.book_append_sheet(wb,ws,'Relevé');
   const by=stats(a),done=a.filter(isDone).length;
   const syn=[['Relevé antennes UAP — STMicroelectronics'+(cfg.site?' '+cfg.site:'')],['Date',new Date().toLocaleDateString('fr-FR')],['Prévues',Math.max(+cfg.objectif||0,a.length)],['Relevées',done],[],['État','Nombre'],...Object.entries(ETATS).map(([k,v])=>[v,a.filter(r=>r.etat===k).length]),['À relever',a.filter(r=>!isDone(r)).length],[],['Bâtiment','Antennes','Relevées','Anomalies'],...Object.entries(by).sort((x,y)=>coll.compare(x[0],y[0])).map(([k,v])=>[k,v.t,v.d,v.b])];
@@ -409,19 +443,23 @@ async function pdf(){
   const ar=a.filter(r=>isBad(r)||r.com);
   if(ar.length)doc.autoTable({startY:doc.lastAutoTable.finalY+10,head:[['Repère','Emplacement','État','Commentaire']],body:ar.map(r=>[r.rep||'',where(r),isDone(r)?ETATS[r.etat]:'À relever',r.com||'']),theme:'grid',headStyles:{fillColor:R},styles:{fontSize:8.5},margin:{left:14,right:14}});
   if($('#x-ph').checked){
-   const ph=a.filter(r=>r.ph);
+   const ph=a.filter(r=>r.ph||(r.vu||[]).length);
    if(ph.length){
-    doc.addPage();doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(20);doc.text('Photos des étiquettes',14,18);
-    const cw=58,chh=52,gx=6;let n=0;
+    doc.addPage();doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(20);doc.text('Photos',14,18);
+    const cw=42,chh=40,gx=(182-4*cw)/3;let y=28,n=0;
     for(const r of ph){
-     emsg(`Ajout des photos… ${n+1}/${ph.length}`);
-     if(n&&n%12===0)doc.addPage();
-     const x=14+(n%3)*(cw+gx),y=26+(Math.floor(n/3)%4)*(chh+12);
-     try{const im=await loadImg(await phUrl(r.id)),c=scaled(im,700),k=Math.min(cw/c.width,chh/c.height);
-      doc.addImage(c.toDataURL('image/jpeg',.7),'JPEG',x+(cw-c.width*k)/2,y,c.width*k,c.height*k)}catch(e){doc.setDrawColor(200);doc.rect(x,y,cw,chh)}
-     doc.setTextColor(20);doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.text(r.rep||'Sans repère',x,y+chh+4);
-     doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.text((r.sn?'S/N '+r.sn:'')+(r.mac?'  '+r.mac:''),x,y+chh+8,{maxWidth:cw});
-     n++;
+     n++;emsg(`Ajout des photos… ${n}/${ph.length}`);
+     if(y+chh+14>282){doc.addPage();y=18}
+     doc.setTextColor(20);doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.text(r.rep||'Sans repère',14,y);
+     doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(90);doc.text([where(r),r.sn?'S/N '+r.sn:'',r.mac||''].filter(Boolean).join('     '),14,y+4.5,{maxWidth:182});
+     const cells=[...(r.ph?[[r.id,'Étiquette']]:[]),...(r.vu||[]).map(k=>[k,"Vue d'ensemble"])];
+     for(let j=0;j<cells.length&&j<4;j++){
+      const x=14+j*(cw+gx),yy=y+7;
+      try{const im=await loadImg(await phUrl(cells[j][0])),c=scaled(im,700),k=Math.min(cw/c.width,chh/c.height);
+       doc.addImage(c.toDataURL('image/jpeg',.68),'JPEG',x+(cw-c.width*k)/2,yy+(chh-c.height*k)/2,c.width*k,c.height*k)}catch(e){doc.setDrawColor(200);doc.rect(x,yy,cw,chh)}
+      doc.setFontSize(7.5);doc.setTextColor(110);doc.text(cells[j][1],x,yy+chh+3.5);
+     }
+     y+=chh+18;
     }
    }
   }
@@ -443,7 +481,7 @@ const smsg=t=>{$('#s-msg').textContent=t};
 async function backup(){
  smsg('Préparation de la sauvegarde…');
  try{
-  const photos={};for(const r of all())if(r.ph){const b=await getPh(r.id);if(b)photos[r.id]=await toData(b)}
+  const photos={};for(const r of all())for(const k of[r.ph?r.id:'',...(r.vu||[])].filter(Boolean)){const b=await getPh(k);if(b)photos[k]=await toData(b)}
   const d=new Date(),p=n=>String(n).padStart(2,'0');
   const name=`Sauvegarde_releve_UAP_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}h${p(d.getMinutes())}.json`;
   offer(name,new Blob([JSON.stringify({app:'releve-uap',v:1,cfg,items:all(),photos})],{type:'application/json'}));
@@ -453,7 +491,7 @@ async function backup(){
 async function restore(file){
  try{
   const d=JSON.parse(await file.text());if(d.app!=='releve-uap'||!Array.isArray(d.items))throw new Error("ce fichier n'est pas une sauvegarde de cette appli");
-  for(const r of d.items){if(!r||!r.id)continue;await putRec(r);items.set(r.id,r);if(d.photos&&d.photos[r.id]){await putPh(r.id,toBlob(d.photos[r.id]));purl.delete(r.id)}}
+  for(const r of d.items){if(!r||!r.id)continue;await putRec(r);items.set(r.id,r);for(const k of[r.id,...(r.vu||[])])if(d.photos&&d.photos[k]){await putPh(k,toBlob(d.photos[k]));purl.delete(k)}}
   if(d.cfg){cfg={...cfg,...d.cfg};fillCfg();await saveCfg()}
   render();smsg(`${d.items.length} antennes restaurées.`);
  }catch(e){smsg('Restauration impossible : '+((e&&e.message)||e))}
@@ -481,6 +519,11 @@ $('#b-scan').onclick=()=>$('#cam').click();
 $('#b-man').onclick=()=>openForm(null);
 $('#f-shot').onclick=()=>$('#cam').click();
 $('#f-gal').onclick=()=>$('#gal1').click();
+$('#v-cam').onclick=()=>$('#vcam').click();
+$('#v-gal').onclick=()=>$('#vgal').click();
+$('#vcam').onchange=e=>{const fs=[...e.target.files];e.target.value='';addVues(fs)};
+$('#vgal').onchange=e=>{const fs=[...e.target.files];e.target.value='';addVues(fs)};
+$('#vues').onclick=e=>{const b=e.target.closest('button');if(!b)return;const v=vues.splice(+b.dataset.i,1)[0];if(v&&v.key)vDel.push(v.key);else if(v&&v.url)URL.revokeObjectURL(v.url);drawVues()};
 $('#b-gal').onclick=()=>$('#gal').click();
 $('#gal').onchange=e=>{const fs=[...e.target.files];e.target.value='';importPhotos(fs)};
 $('#gal1').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)onPhoto(f)};
@@ -493,8 +536,8 @@ $('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const c=
 F('sn').oninput=dupCheck;F('mac').oninput=dupCheck;F('rep').onchange=adoptRep;
 F('mac').onblur=()=>{const m=normMac(F('mac').value);if(m)F('mac').value=m};
 F('del').onclick=async()=>{if(!cur)return;if(!delArm){delArm=true;F('del').textContent='Confirmer la suppression';return}
- const id=cur.id;closeForm();items.delete(id);render();
- try{await op('uap','readwrite',s=>s.delete(id));await op('photos','readwrite',s=>s.delete(id))}catch(e){fail(e)}};
+ const id=cur.id,ks=[id,...(cur.vu||[])];closeForm();items.delete(id);render();
+ try{await op('uap','readwrite',s=>s.delete(id));for(const k of ks)await op('photos','readwrite',s=>s.delete(k))}catch(e){fail(e)}};
 $('#rows').onclick=e=>{const b=e.target.closest('.row');if(!b)return;const r=items.get(b.dataset.id);if(r)openForm(r)};
 $('#q').oninput=e=>{q=e.target.value;render()};
 $('#filt').onclick=e=>{const b=e.target.closest('button');if(!b)return;filt=b.dataset.f;for(const x of $('#filt').children)x.setAttribute('aria-pressed',x===b);render()};
