@@ -176,7 +176,7 @@ button:disabled{opacity:.45;cursor:default}
   <p class="mute" style="margin:0 0 8px">L'export global regroupe tout dans un seul ZIP : tableau Excel, rapport PDF, toutes les photos nommées par repère et la sauvegarde complète. Une fois le ZIP vérifié, tu peux vider le serveur.</p>
   <div class="g2"><button id="b-zip" class="sec">Export global (ZIP)</button><button id="b-purge" style="color:var(--red);border-color:var(--red)">Fin de chantier : vider le serveur</button></div>
   <p id="g-msg" class="mute" role="status"></p>
-  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 7 (voyants)</p>
+  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 8 (étiquettes Andrew)</p>
  </details>
 </section>
 
@@ -200,8 +200,7 @@ button:disabled{opacity:.45;cursor:default}
   <label>Modèle<input id="f-mod" list="dl-mod" autocomplete="off" placeholder="ex. UAP-AC-Pro"></label>
   <label>N° de série<input id="f-sn" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
   <p class="warn" id="w-sn"></p>
-  <label>Adresse MAC<input id="f-mac" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="AA:BB:CC:DD:EE:FF"></label>
-  <p class="warn" id="w-mac"></p>
+  <div class="g2" style="margin:0;grid-template-columns:minmax(0,2fr) minmax(0,1fr)"><label>Réf. article (ID No.)<input id="f-ref" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ex. 7845389-1009"></label><label>Rév.<input id="f-rev" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="03"></label></div>
   <fieldset><legend>État</legend><div class="seg" id="f-etat"></div></fieldset>
   <fieldset><legend>Voyant de l'antenne</legend><div class="seg" id="f-led"></div></fieldset>
   <label>Commentaire<textarea id="f-com" rows="2"></textarea></label>
@@ -221,7 +220,7 @@ const ETATS={ok:'Relevée',illisible:'Étiquette illisible',inaccessible:'Inacce
 const LED={on:'Allumé',clign:'Clignote',off:'Éteint'};
 const ledKo=r=>r.led==='clign'||r.led==='off';
 const ledTxt=r=>r.led?LED[r.led]||r.led:'';
-const MODS=['UAP-AC-Pro','UAP-AC-Lite','UAP-AC-LR','UAP-AC-HD','UAP-AC-SHD','UAP-AC-M','UAP-AC-M-Pro','UAP-nanoHD','UAP-FlexHD','UAP-IW-HD','UAP-BeaconHD','U6-Lite','U6-LR','U6-Pro','U6-Plus','U6-Enterprise','U6-Mesh','U7-Pro'];
+const MODS=['UAP 2 9/18/21/26 F-DC','UAP 2 9/18/21/26'];
 const LS={get(k,d){try{const v=localStorage.getItem('uap_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('uap_'+k,JSON.stringify(v))}catch(e){}}};
 const coll=new Intl.Collator('fr',{numeric:true,sensitivity:'base'});
 const items=new Map(),purl=new Map();
@@ -257,17 +256,17 @@ function render(){
  $('#h-site').textContent='STMicroelectronics'+(cfg.site?' · '+cfg.site:'');
  const qq=q.trim().toLowerCase().replace(/[:\-\s]/g,'');
  const rows=sorted().filter(r=>filt==='all'||(filt==='todo'&&!isDone(r))||(filt==='done'&&isDone(r))||(filt==='anom'&&isBad(r))||(filt==='nrep'&&!r.rep)||(filt==='ledko'&&ledKo(r)))
-  .filter(r=>!qq||[r.rep,r.bat,r.niv,r.loc,r.sn,r.mac,r.mod,r.com,ledTxt(r)].join(' ').toLowerCase().replace(/[:\-\s]/g,'').includes(qq));
+  .filter(r=>!qq||[r.rep,r.bat,r.niv,r.loc,r.sn,r.ref,r.mac,r.mod,r.com,ledTxt(r)].join(' ').toLowerCase().replace(/[:\-\s]/g,'').includes(qq));
  $('#rows').innerHTML=rows.map(r=>`<button class="row ${isBad(r)?'bad':isDone(r)?'ok':''}" data-id="${esc(r.id)}">
   <span><b>${esc(r.rep||'Sans repère')}</b><br><span class="l">${esc(where(r)||r.mod||'')}${vn(r)}</span></span>
-  <span class="c">${r.sn?'S/N '+esc(r.sn)+'<br>':''}${r.mac?esc(r.mac)+'<br>':''}<span class="pill ${isBad(r)?'bad':isDone(r)?'':'todo'}">${isDone(r)?esc(ETATS[r.etat]||r.etat):'À relever'}</span>${r.led?` <span class="pill ${ledKo(r)?'bad':''}">Voyant ${esc(ledTxt(r).toLowerCase())}</span>`:''}</span></button>`).join('');
+  <span class="c">${r.sn?'S/N '+esc(r.sn)+'<br>':''}${r.ref?'Réf. '+esc(r.ref)+'<br>':''}<span class="pill ${isBad(r)?'bad':isDone(r)?'':'todo'}">${isDone(r)?esc(ETATS[r.etat]||r.etat):'À relever'}</span>${r.led?` <span class="pill ${ledKo(r)?'bad':''}">Voyant ${esc(ledTxt(r).toLowerCase())}</span>`:''}</span></button>`).join('');
  $('#empty').hidden=a.length>0;
  $('#dl-rep').innerHTML=a.filter(r=>!isDone(r)&&r.rep).map(r=>`<option value="${esc(r.rep)}">`).join('');
 }
 
 /* ---------- formulaire ---------- */
 const F=k=>$('#f-'+k);
-const FIELDS=['rep','bat','niv','loc','mod','sn','mac','com'];
+const FIELDS=['rep','bat','niv','loc','mod','sn','ref','rev','com'];
 function setLed(v){led=v;for(const b of $('#f-led').children)b.setAttribute('aria-pressed',b.dataset.v===v)}
 function setEtat(v){etat=v;for(const b of $('#f-etat').children)b.setAttribute('aria-pressed',b.dataset.v===v)}
 function openForm(r){
@@ -287,10 +286,9 @@ const normMac=t=>{const h=String(t||'').replace(/[^0-9a-f]/gi,'');return /^[0-9a
 const findMac=t=>{const m=String(t).replace(/\s/g,'').match(/(?:^|[^0-9A-F])((?:[0-9A-F]{2}[:\-]?){5}[0-9A-F]{2})(?![0-9A-F])/i);return m?normMac(m[1]):''};
 function dupCheck(){
  const id=cur&&cur.id,a=all().filter(r=>r.id!==id);
- const sn=F('sn').value.trim().toUpperCase(),mac=normMac(F('mac').value);
- const ds=sn&&a.find(r=>(r.sn||'').toUpperCase()===sn),dm=mac&&a.find(r=>normMac(r.mac)===mac);
+ const sn=F('sn').value.trim().toUpperCase();
+ const ds=sn&&a.find(r=>(r.sn||'').toUpperCase()===sn);
  $('#w-sn').textContent=ds?`Ce S/N est déjà relevé sur ${ds.rep||'une autre antenne'}.`:'';
- $('#w-mac').textContent=dm?`Cette MAC est déjà relevée sur ${dm.rep||'une autre antenne'}.`:'';
 }
 function adoptRep(){
  const v=F('rep').value.trim().toLowerCase();if(!v)return;
@@ -305,8 +303,8 @@ function adoptRep(){
 function collect(){
  const r={...(cur||{})};
  FIELDS.forEach(k=>r[k]=F(k).value.trim());
- r.sn=r.sn.toUpperCase();if(normMac(r.mac))r.mac=normMac(r.mac);
- if(!r.rep&&!r.sn&&!r.mac){$('#f-msg').textContent='Mets au moins un repère, un N° de série ou une MAC.';return null}
+ r.sn=r.sn.toUpperCase();r.ref=r.ref.toUpperCase();r.rev=r.rev.toUpperCase();
+ if(!r.rep&&!r.sn){$('#f-msg').textContent='Mets au moins un repère ou un N° de série.';return null}
  r.etat=etat;r.led=led;r.id=r.id||'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
  r.at=cur&&cur.at&&isDone(cur)?cur.at:Date.now();r.maj=Date.now();
  r.by=cfg.by||'';
@@ -358,14 +356,25 @@ function zxRead(Z,cv){
  band(0,h);for(const n of[3,5]){const bh=Math.floor(h*2/(n+1));for(let i=0;i<n;i++){const y=Math.floor(i*bh/2);band(y,Math.min(bh,h-y))}}
  return[...res];
 }
+let zw=null;
+async function zwReady(){if(zw)return zw;const Z=await loadLib('lib/zxing-wasm-reader.js','ZXingWASM');await Z.prepareZXingModule({overrides:{locateFile:(p,pre)=>p.endsWith('.wasm')?new URL('lib/zxing_reader.wasm',location.href).href:pre+p},fireImmediately:true});zw=Z;return Z}
 async function readCodes(cv){
  const out=new Set();
+ try{const Z=await zwReady(),id=cv.getContext('2d').getImageData(0,0,cv.width,cv.height);
+  (await Z.readBarcodes(id,{tryHarder:true,maxNumberOfSymbols:8,formats:['QRCode','Code128','Code39','DataMatrix','EAN-13']})).forEach(x=>x.text&&out.add(x.text.trim()))}catch(e){}
+ if(out.size)return[...out];
  if('BarcodeDetector'in window){try{(await new BarcodeDetector().detect(cv)).forEach(x=>x.rawValue&&out.add(x.rawValue.trim()))}catch(e){}}
  if(out.size<2){try{const Z=await loadLib('lib/zxing.min.js','ZXing');zxRead(Z,cv).forEach(t=>out.add(t));
   if(!out.size){const r=document.createElement('canvas');r.width=cv.height;r.height=cv.width;const x=r.getContext('2d');x.translate(r.width,0);x.rotate(Math.PI/2);x.drawImage(cv,0,0);zxRead(Z,r).forEach(t=>out.add(t))}}catch(e){}}
  return[...out].filter(Boolean);
 }
-const classify=codes=>{let sn='',mac='';for(const c of codes){const m=normMac(c);if(m&&!mac)mac=m;else if(!m&&!sn){const fm=findMac(c);if(fm&&!mac)mac=fm;else sn=c.toUpperCase()}}return{sn,mac}};
+const parseQR=t=>{const o={};for(const l of String(t).split(/[\r\n]+/)){const m=l.match(/^\s*([A-Z]+)\s*:\s*(.+?)\s*$/i);if(m)o[m[1].toUpperCase()]=m[2]}return o.SERID||o.MATID?{sn:(o.SERID||'').toUpperCase(),ref:(o.MATID||'').toUpperCase(),rev:o.REV||'',mod:o.MATDESC||''}:null};
+const isRef=c=>/^\d{6,8}-\d{3,5}$/.test(c);
+const classify=codes=>{const o={sn:'',ref:'',rev:'',mod:''};
+ for(const c of codes){const q=parseQR(c);if(q){for(const k in q)if(q[k])o[k]=q[k]}}
+ for(const c of codes){if(parseQR(c)||/\n/.test(c))continue;const v=c.replace(/^S\/?N[:\s]*/i,'').toUpperCase();if(isRef(v)){if(!o.ref)o.ref=v}else if(!o.sn)o.sn=v}
+ return o};
+const label=c=>{const q=parseQR(c);return q?`QR : ${[q.mod,q.ref&&'Réf. '+q.ref,q.rev&&'rév. '+q.rev,q.sn&&'S/N '+q.sn].filter(Boolean).join(' · ')}`:c};
 async function analyse(file){
  const u=URL.createObjectURL(file);
  try{
@@ -382,9 +391,9 @@ async function onPhoto(file){
  try{
   const{blob,codes}=await analyse(file);
   curBlob=blob;if(curUrl)URL.revokeObjectURL(curUrl);curUrl=URL.createObjectURL(blob);F('img').src=curUrl;F('img').hidden=false;
-  const{sn,mac}=classify(codes);if(sn)F('sn').value=sn;if(mac)F('mac').value=mac;
-  $('#scanmsg').textContent=codes.length?`${codes.length} code${codes.length>1?'s':''} lu${codes.length>1?'s':''} : vérifie, et touche S/N ou MAC pour corriger.`:"Aucun code lu. Rapproche-toi de l'étiquette, bien à plat et éclairée, ou tape les numéros.";
-  $('#chips').innerHTML=codes.map((c,i)=>`<div class="chip"><code>${esc(c)}</code><button type="button" data-i="${i}" data-t="sn">S/N</button><button type="button" data-i="${i}" data-t="mac">MAC</button></div>`).join('');
+  const o=classify(codes);for(const k of['sn','ref','rev'])if(o[k])F(k).value=o[k];if(o.mod&&!/F-DC/i.test(F('mod').value))F('mod').value=o.mod;
+  $('#scanmsg').textContent=codes.length?`${codes.length} code${codes.length>1?'s':''} lu${codes.length>1?'s':''} : vérifie, et touche S/N ou Réf. pour corriger.`:"Aucun code lu. Rapproche-toi de l'étiquette, bien à plat et éclairée, ou tape les numéros.";
+  $('#chips').innerHTML=codes.map((c,i)=>parseQR(c)?`<div class="chip"><code>${esc(label(c))}</code></div>`:`<div class="chip"><code>${esc(c)}</code><button type="button" data-i="${i}" data-t="sn">S/N</button><button type="button" data-i="${i}" data-t="ref">Réf.</button></div>`).join('');
   $('#chips').codes=codes;dupCheck();
  }catch(e){$('#scanmsg').textContent='Photo illisible, réessaie.'}
 }
@@ -395,9 +404,9 @@ async function importPhotos(files){
  for(const f of files){
   i++;note(`Lecture des photos… ${i} / ${files.length}`);
   try{
-   const{blob,codes}=await analyse(f),{sn,mac}=classify(codes),a=all();
-   if((sn&&a.some(r=>(r.sn||'').toUpperCase()===sn))||(mac&&a.some(r=>normMac(r.mac)===mac))){dup++;continue}
-   const r={id:'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),rep:'',bat:'',niv:'',loc:'',mod:'',sn,mac,com:codes.length?'':'Aucun code lu sur la photo',etat:codes.length?'ok':'',at:f.lastModified||Date.now(),maj:Date.now(),by:cfg.by||'',ph:1,phv:Date.now()};
+   const{blob,codes}=await analyse(f),{sn,ref,rev,mod}=classify(codes),a=all();
+   if(sn&&a.some(r=>(r.sn||'').toUpperCase()===sn)){dup++;continue}
+   const r={id:'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),rep:'',bat:'',niv:'',loc:'',mod,sn,ref,rev,com:codes.length?'':'Aucun code lu sur la photo',etat:codes.length?'ok':'',at:f.lastModified||Date.now(),maj:Date.now(),by:cfg.by||'',ph:1,phv:Date.now()};
    await putPh(r.id,blob);await putRec(r);markDirty(r.id,[r.id]);items.set(r.id,r);if(codes.length)lus++;add++;render();
   }catch(e){}
  }
@@ -419,8 +428,8 @@ $('#r-share').onclick=async()=>{if(!ready)return;try{await navigator.share({file
 
 const fname=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return`Releve_UAP_ST${cfg.site?'_'+cfg.site.replace(/[^\w-]+/g,'_'):''}_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`};
 const fdate=t=>t?new Date(t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'';
-const COLS=['N°','Repère','Bâtiment','Niveau','Local / zone','Modèle','N° de série','Adresse MAC','État','Voyant','Commentaire','Date du relevé','Relevé par',"Photos d'ensemble"];
-const line=(r,i)=>[i+1,r.rep||'',r.bat||'',r.niv||'',r.loc||'',r.mod||'',r.sn||'',r.mac||'',isDone(r)?ETATS[r.etat]||r.etat:'À relever',ledTxt(r)||'Non vérifié',r.com||'',fdate(isDone(r)&&r.at),r.by||'',(r.vu||[]).length];
+const COLS=['N°','Repère','Bâtiment','Niveau','Local / zone','Modèle','N° de série','Réf. article (ID No.)','État','Voyant','Commentaire','Date du relevé','Relevé par',"Photos d'ensemble"];
+const line=(r,i)=>[i+1,r.rep||'',r.bat||'',r.niv||'',r.loc||'',r.mod||'',r.sn||'',(r.ref||r.mac||'')+(r.rev?' rév. '+r.rev:''),isDone(r)?ETATS[r.etat]||r.etat:'À relever',ledTxt(r)||'Non vérifié',r.com||'',fdate(isDone(r)&&r.at),r.by||'',(r.vu||[]).length];
 function stats(a){const by={};for(const r of a){const k=r.bat||'Sans bâtiment';by[k]=by[k]||{t:0,d:0,b:0};by[k].t++;if(isDone(r))by[k].d++;if(isBad(r))by[k].b++}return by}
 async function xls(){
  emsg('Préparation du tableau…');$('#ready').hidden=true;
@@ -463,7 +472,7 @@ async function pdfBlob(withPh){
   const y1=doc.lastAutoTable.finalY;
   const bys=Object.entries(stats(a)).sort((x,y)=>coll.compare(x[0],y[0])).map(([k,v])=>[k,v.t,v.d,v.b]);
   doc.autoTable({startY:83,head:[['Bâtiment','Antennes','Relevées','Anomalies']],body:bys,theme:'grid',headStyles:{fillColor:B},styles:{fontSize:9},margin:{left:104},tableWidth:92});
-  doc.autoTable({startY:Math.max(y1,doc.lastAutoTable.finalY)+10,head:[['N°','Repère','Bât.','Niv.','Local','Modèle','N° de série','Adresse MAC','État','Voyant']],
+  doc.autoTable({startY:Math.max(y1,doc.lastAutoTable.finalY)+10,head:[['N°','Repère','Bât.','Niv.','Local','Modèle','N° de série','Réf. article','État','Voyant']],
    body:a.map((r,i)=>line(r,i).slice(0,10)),theme:'striped',headStyles:{fillColor:B},styles:{fontSize:7.5,cellPadding:1.4},columnStyles:{0:{cellWidth:8},6:{font:'courier'},7:{font:'courier'}},
    didParseCell:c=>{if(c.section==='body'&&((c.column.index===8&&isBad(a[c.row.index]))||(c.column.index===9&&ledKo(a[c.row.index])))){c.cell.styles.textColor=R;c.cell.styles.fontStyle='bold'}},margin:{left:14,right:14}});
   const ar=a.filter(r=>isBad(r)||ledKo(r)||r.com);
@@ -477,7 +486,7 @@ async function pdfBlob(withPh){
      n++;emsg(`Ajout des photos… ${n}/${ph.length}`);
      if(y+chh+14>282){doc.addPage();y=18}
      doc.setTextColor(20);doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.text(r.rep||'Sans repère',14,y);
-     doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(90);doc.text([where(r),r.sn?'S/N '+r.sn:'',r.mac||'',r.led?'Voyant '+ledTxt(r).toLowerCase():''].filter(Boolean).join('     '),14,y+4.5,{maxWidth:182});
+     doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(90);doc.text([where(r),r.sn?'S/N '+r.sn:'',r.ref?'Réf. '+r.ref+(r.rev?' rév. '+r.rev:''):'',r.led?'Voyant '+ledTxt(r).toLowerCase():''].filter(Boolean).join('     '),14,y+4.5,{maxWidth:182});
      const cells=[...(r.ph?[[r.id,'Étiquette']]:[]),...(r.vu||[]).map(k=>[k,"Vue d'ensemble"])];
      for(let j=0;j<cells.length&&j<4;j++){
       const x=14+j*(cw+gx),yy=y+7;
@@ -688,9 +697,8 @@ $('#f-save').onclick=()=>submit(false);
 $('#f-next').onclick=()=>submit(true);
 $('#f-etat').onclick=e=>{const b=e.target.closest('button');if(b)setEtat(b.dataset.v)};
 $('#f-led').onclick=e=>{const b=e.target.closest('button');if(b)setLed(led===b.dataset.v?'':b.dataset.v)};
-$('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const c=$('#chips').codes[+b.dataset.i];if(b.dataset.t==='mac')F('mac').value=normMac(c)||findMac(c)||c;else F('sn').value=c.toUpperCase();dupCheck()};
-F('sn').oninput=dupCheck;F('mac').oninput=dupCheck;F('rep').onchange=adoptRep;
-F('mac').onblur=()=>{const m=normMac(F('mac').value);if(m)F('mac').value=m};
+$('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const c=$('#chips').codes[+b.dataset.i];if(b.dataset.t==='ref')F('ref').value=c.toUpperCase();else F('sn').value=c.toUpperCase().replace(/^S\/?N[:\s]*/,'');dupCheck()};
+F('sn').oninput=dupCheck;F('rep').onchange=adoptRep;
 F('del').onclick=async()=>{if(!cur)return;if(!delArm){delArm=true;F('del').textContent='Confirmer la suppression';return}
  const id=cur.id,ks=[id,...(cur.vu||[])];closeForm();items.delete(id);render();
  try{await op('uap','readwrite',s=>s.delete(id));for(const k of ks)await op('photos','readwrite',s=>s.delete(k))}catch(e){fail(e)}
