@@ -129,6 +129,7 @@ button:disabled{opacity:.45;cursor:default}
   <button data-f="done" aria-pressed="false">Relevées</button>
   <button data-f="anom" aria-pressed="false">Anomalies</button>
   <button data-f="nrep" aria-pressed="false">À compléter</button>
+  <button data-f="ledko" aria-pressed="false">Voyant éteint / clignote</button>
  </div>
  <div id="rows"></div>
  <div id="empty" hidden>Aucune antenne pour l'instant. Appuie sur « Scanner une étiquette » pour la première, ou importe la liste prévue dans les réglages en bas de page.</div>
@@ -201,6 +202,7 @@ button:disabled{opacity:.45;cursor:default}
   <label>Adresse MAC<input id="f-mac" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="AA:BB:CC:DD:EE:FF"></label>
   <p class="warn" id="w-mac"></p>
   <fieldset><legend>État</legend><div class="seg" id="f-etat"></div></fieldset>
+  <fieldset><legend>Voyant de l'antenne</legend><div class="seg" id="f-led"></div></fieldset>
   <label>Commentaire<textarea id="f-com" rows="2"></textarea></label>
   <p id="f-msg"></p>
   <div class="fa"><button id="f-next" class="pri">Enregistrer et scanner la suivante</button><button id="f-save" class="sec">Enregistrer</button></div>
@@ -215,15 +217,19 @@ button:disabled{opacity:.45;cursor:default}
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ETATS={ok:'Relevée',illisible:'Étiquette illisible',inaccessible:'Inaccessible',absente:'Absente',hs:'Endommagée'};
+const LED={on:'Allumé',clign:'Clignote',off:'Éteint'};
+const ledKo=r=>r.led==='clign'||r.led==='off';
+const ledTxt=r=>r.led?LED[r.led]||r.led:'';
 const MODS=['UAP-AC-Pro','UAP-AC-Lite','UAP-AC-LR','UAP-AC-HD','UAP-AC-SHD','UAP-AC-M','UAP-AC-M-Pro','UAP-nanoHD','UAP-FlexHD','UAP-IW-HD','UAP-BeaconHD','U6-Lite','U6-LR','U6-Pro','U6-Plus','U6-Enterprise','U6-Mesh','U7-Pro'];
 const LS={get(k,d){try{const v=localStorage.getItem('uap_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('uap_'+k,JSON.stringify(v))}catch(e){}}};
 const coll=new Intl.Collator('fr',{numeric:true,sensitivity:'base'});
 const items=new Map(),purl=new Map();
-const VMAX=3;let vues=[],vDel=[];
+const VMAX=3;let vues=[],vDel=[],led='';
 let idb=null,cfg={site:'',objectif:100,by:'',foot:''},filt='all',q='',cur=null,curBlob=null,curUrl='',etat='ok',delArm=false,ready=null;
 
 $('#dl-mod').innerHTML=MODS.map(m=>`<option value="${m}">`).join('');
 $('#f-etat').innerHTML=Object.entries(ETATS).map(([k,v])=>`<button type="button" data-v="${k}" class="${k==='ok'?'':'b'}" aria-pressed="false">${v}</button>`).join('');
+$('#f-led').innerHTML=Object.entries(LED).map(([k,v])=>`<button type="button" data-v="${k}" class="${k==='on'?'':'b'}" aria-pressed="false">${v}</button>`).join('');
 
 /* ---------- stockage local (IndexedDB) ---------- */
 function openDB(){return new Promise((ok,ko)=>{const r=indexedDB.open('releve-uap',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('uap',{keyPath:'id'});d.createObjectStore('photos');d.createObjectStore('kv')};r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)})}
@@ -249,11 +255,11 @@ function render(){
  $('#s-anom').textContent=bad?`${bad} anomalie${bad>1?'s':''}`:'';$('#s-anom').className=bad?'r':'';
  $('#h-site').textContent='STMicroelectronics'+(cfg.site?' · '+cfg.site:'');
  const qq=q.trim().toLowerCase().replace(/[:\-\s]/g,'');
- const rows=sorted().filter(r=>filt==='all'||(filt==='todo'&&!isDone(r))||(filt==='done'&&isDone(r))||(filt==='anom'&&isBad(r))||(filt==='nrep'&&!r.rep))
-  .filter(r=>!qq||[r.rep,r.bat,r.niv,r.loc,r.sn,r.mac,r.mod,r.com].join(' ').toLowerCase().replace(/[:\-\s]/g,'').includes(qq));
+ const rows=sorted().filter(r=>filt==='all'||(filt==='todo'&&!isDone(r))||(filt==='done'&&isDone(r))||(filt==='anom'&&isBad(r))||(filt==='nrep'&&!r.rep)||(filt==='ledko'&&ledKo(r)))
+  .filter(r=>!qq||[r.rep,r.bat,r.niv,r.loc,r.sn,r.mac,r.mod,r.com,ledTxt(r)].join(' ').toLowerCase().replace(/[:\-\s]/g,'').includes(qq));
  $('#rows').innerHTML=rows.map(r=>`<button class="row ${isBad(r)?'bad':isDone(r)?'ok':''}" data-id="${esc(r.id)}">
   <span><b>${esc(r.rep||'Sans repère')}</b><br><span class="l">${esc(where(r)||r.mod||'')}${vn(r)}</span></span>
-  <span class="c">${r.sn?'S/N '+esc(r.sn)+'<br>':''}${r.mac?esc(r.mac)+'<br>':''}<span class="pill ${isBad(r)?'bad':isDone(r)?'':'todo'}">${isDone(r)?esc(ETATS[r.etat]||r.etat):'À relever'}</span></span></button>`).join('');
+  <span class="c">${r.sn?'S/N '+esc(r.sn)+'<br>':''}${r.mac?esc(r.mac)+'<br>':''}<span class="pill ${isBad(r)?'bad':isDone(r)?'':'todo'}">${isDone(r)?esc(ETATS[r.etat]||r.etat):'À relever'}</span>${r.led?` <span class="pill ${ledKo(r)?'bad':''}">Voyant ${esc(ledTxt(r).toLowerCase())}</span>`:''}</span></button>`).join('');
  $('#empty').hidden=a.length>0;
  $('#dl-rep').innerHTML=a.filter(r=>!isDone(r)&&r.rep).map(r=>`<option value="${esc(r.rep)}">`).join('');
 }
@@ -261,12 +267,13 @@ function render(){
 /* ---------- formulaire ---------- */
 const F=k=>$('#f-'+k);
 const FIELDS=['rep','bat','niv','loc','mod','sn','mac','com'];
+function setLed(v){led=v;for(const b of $('#f-led').children)b.setAttribute('aria-pressed',b.dataset.v===v)}
 function setEtat(v){etat=v;for(const b of $('#f-etat').children)b.setAttribute('aria-pressed',b.dataset.v===v)}
 function openForm(r){
  cur=r?{...r}:null;curBlob=null;delArm=false;
  const last=LS.get('last',{}),base=r||{bat:last.bat,niv:last.niv,mod:last.mod};
  FIELDS.forEach(k=>F(k).value=base[k]||'');
- setEtat(r&&r.etat?r.etat:'ok');
+ setEtat(r&&r.etat?r.etat:'ok');setLed(r&&r.led||'');
  $('#f-title').textContent=r?(r.rep||'Antenne'):'Nouvelle antenne';
  F('img').hidden=true;if(r&&r.ph)phUrl(r.id).then(u=>{if(u&&cur&&cur.id===r.id&&!curBlob){F('img').src=u;F('img').hidden=false}}).catch(()=>{});
  $('#chips').innerHTML='';$('#scanmsg').textContent='';$('#f-msg').textContent='';
@@ -299,7 +306,7 @@ function collect(){
  FIELDS.forEach(k=>r[k]=F(k).value.trim());
  r.sn=r.sn.toUpperCase();if(normMac(r.mac))r.mac=normMac(r.mac);
  if(!r.rep&&!r.sn&&!r.mac){$('#f-msg').textContent='Mets au moins un repère, un N° de série ou une MAC.';return null}
- r.etat=etat;r.id=r.id||'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+ r.etat=etat;r.led=led;r.id=r.id||'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
  r.at=cur&&cur.at&&isDone(cur)?cur.at:Date.now();r.maj=Date.now();
  r.by=cfg.by||'';
  LS.set('last',{bat:r.bat,niv:r.niv,mod:r.mod});
@@ -411,8 +418,8 @@ $('#r-share').onclick=async()=>{if(!ready)return;try{await navigator.share({file
 
 const fname=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return`Releve_UAP_ST${cfg.site?'_'+cfg.site.replace(/[^\w-]+/g,'_'):''}_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`};
 const fdate=t=>t?new Date(t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'';
-const COLS=['N°','Repère','Bâtiment','Niveau','Local / zone','Modèle','N° de série','Adresse MAC','État','Commentaire','Date du relevé','Relevé par',"Photos d'ensemble"];
-const line=(r,i)=>[i+1,r.rep||'',r.bat||'',r.niv||'',r.loc||'',r.mod||'',r.sn||'',r.mac||'',isDone(r)?ETATS[r.etat]||r.etat:'À relever',r.com||'',fdate(isDone(r)&&r.at),r.by||'',(r.vu||[]).length];
+const COLS=['N°','Repère','Bâtiment','Niveau','Local / zone','Modèle','N° de série','Adresse MAC','État','Voyant','Commentaire','Date du relevé','Relevé par',"Photos d'ensemble"];
+const line=(r,i)=>[i+1,r.rep||'',r.bat||'',r.niv||'',r.loc||'',r.mod||'',r.sn||'',r.mac||'',isDone(r)?ETATS[r.etat]||r.etat:'À relever',ledTxt(r)||'Non vérifié',r.com||'',fdate(isDone(r)&&r.at),r.by||'',(r.vu||[]).length];
 function stats(a){const by={};for(const r of a){const k=r.bat||'Sans bâtiment';by[k]=by[k]||{t:0,d:0,b:0};by[k].t++;if(isDone(r))by[k].d++;if(isBad(r))by[k].b++}return by}
 async function xls(){
  emsg('Préparation du tableau…');$('#ready').hidden=true;
@@ -422,10 +429,10 @@ async function xlsBlob(){
  {
   const X=await loadLib('lib/xlsx.full.min.js','XLSX');
   const a=sorted(),wb=X.utils.book_new();
-  const ws=X.utils.aoa_to_sheet([COLS,...a.map(line)]);ws['!cols']=[5,14,10,8,18,14,18,19,18,30,16,14,10].map(w=>({wch:w}));ws['!autofilter']={ref:ws['!ref']};
+  const ws=X.utils.aoa_to_sheet([COLS,...a.map(line)]);ws['!cols']=[5,14,10,8,18,14,18,19,18,12,30,16,14,10].map(w=>({wch:w}));ws['!autofilter']={ref:ws['!ref']};
   X.utils.book_append_sheet(wb,ws,'Relevé');
   const by=stats(a),done=a.filter(isDone).length;
-  const syn=[['Relevé antennes UAP — STMicroelectronics'+(cfg.site?' '+cfg.site:'')],['Date',new Date().toLocaleDateString('fr-FR')],['Prévues',Math.max(+cfg.objectif||0,a.length)],['Relevées',done],[],['État','Nombre'],...Object.entries(ETATS).map(([k,v])=>[v,a.filter(r=>r.etat===k).length]),['À relever',a.filter(r=>!isDone(r)).length],[],['Bâtiment','Antennes','Relevées','Anomalies'],...Object.entries(by).sort((x,y)=>coll.compare(x[0],y[0])).map(([k,v])=>[k,v.t,v.d,v.b])];
+  const syn=[['Relevé antennes UAP — STMicroelectronics'+(cfg.site?' '+cfg.site:'')],['Date',new Date().toLocaleDateString('fr-FR')],['Prévues',Math.max(+cfg.objectif||0,a.length)],['Relevées',done],[],['État','Nombre'],...Object.entries(ETATS).map(([k,v])=>[v,a.filter(r=>r.etat===k).length]),['À relever',a.filter(r=>!isDone(r)).length],[],['Voyant','Nombre'],...Object.entries(LED).map(([k,v])=>[v,a.filter(r=>r.led===k).length]),['Non vérifié',a.filter(r=>!r.led).length],[],['Bâtiment','Antennes','Relevées','Anomalies'],...Object.entries(by).sort((x,y)=>coll.compare(x[0],y[0])).map(([k,v])=>[k,v.t,v.d,v.b])];
   const s2=X.utils.aoa_to_sheet(syn);s2['!cols']=[{wch:34},{wch:12},{wch:10},{wch:10}];X.utils.book_append_sheet(wb,s2,'Synthèse');
   return new Blob([X.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
  }
@@ -449,17 +456,17 @@ async function pdfBlob(withPh){
   doc.text('STMicroelectronics',18,49);doc.text(cfg.site||'-',80,49);doc.text(cfg.by||'BTLS',138,49);
   doc.setFont('helvetica','normal');
   const pl=n=>n>1?'s':'';
-  doc.text([`J'ai relevé ${done.length} antenne${pl(done.length)} sur ${tgt} prévue${pl(tgt)}.`,bad.length?`${bad.length} antenne${pl(bad.length)} n'${bad.length>1?'ont':'a'} pas pu être relevée${pl(bad.length)} normalement (détail plus bas).`:'Aucune anomalie relevée.'],14,68);
+  doc.text([`J'ai relevé ${done.length} antenne${pl(done.length)} sur ${tgt} prévue${pl(tgt)}.`,bad.length?`${bad.length} antenne${pl(bad.length)} n'${bad.length>1?'ont':'a'} pas pu être relevée${pl(bad.length)} normalement (détail plus bas).`:'Aucune anomalie relevée.',`Voyants : ${a.filter(r=>r.led==='on').length} allumé(s), ${a.filter(r=>r.led==='clign').length} qui clignote(nt), ${a.filter(r=>r.led==='off').length} éteint(s), ${a.filter(r=>!r.led).length} non vérifié(s).`],14,66);
   const etatRows=[...Object.entries(ETATS).map(([k,v])=>[v,a.filter(r=>r.etat===k).length]),['À relever',a.filter(r=>!isDone(r)).length]].filter(x=>x[1]);
-  doc.autoTable({startY:78,head:[['État','Nombre']],body:etatRows,theme:'grid',headStyles:{fillColor:B},styles:{fontSize:9},margin:{left:14},tableWidth:80});
+  doc.autoTable({startY:83,head:[['État','Nombre']],body:etatRows,theme:'grid',headStyles:{fillColor:B},styles:{fontSize:9},margin:{left:14},tableWidth:80});
   const y1=doc.lastAutoTable.finalY;
   const bys=Object.entries(stats(a)).sort((x,y)=>coll.compare(x[0],y[0])).map(([k,v])=>[k,v.t,v.d,v.b]);
-  doc.autoTable({startY:78,head:[['Bâtiment','Antennes','Relevées','Anomalies']],body:bys,theme:'grid',headStyles:{fillColor:B},styles:{fontSize:9},margin:{left:104},tableWidth:92});
-  doc.autoTable({startY:Math.max(y1,doc.lastAutoTable.finalY)+10,head:[['N°','Repère','Bât.','Niv.','Local','Modèle','N° de série','Adresse MAC','État']],
-   body:a.map((r,i)=>line(r,i).slice(0,9)),theme:'striped',headStyles:{fillColor:B},styles:{fontSize:7.5,cellPadding:1.4},columnStyles:{0:{cellWidth:8},6:{font:'courier'},7:{font:'courier'}},
-   didParseCell:c=>{if(c.section==='body'&&c.column.index===8&&isBad(a[c.row.index])){c.cell.styles.textColor=R;c.cell.styles.fontStyle='bold'}},margin:{left:14,right:14}});
-  const ar=a.filter(r=>isBad(r)||r.com);
-  if(ar.length)doc.autoTable({startY:doc.lastAutoTable.finalY+10,head:[['Repère','Emplacement','État','Commentaire']],body:ar.map(r=>[r.rep||'',where(r),isDone(r)?ETATS[r.etat]:'À relever',r.com||'']),theme:'grid',headStyles:{fillColor:R},styles:{fontSize:8.5},margin:{left:14,right:14}});
+  doc.autoTable({startY:83,head:[['Bâtiment','Antennes','Relevées','Anomalies']],body:bys,theme:'grid',headStyles:{fillColor:B},styles:{fontSize:9},margin:{left:104},tableWidth:92});
+  doc.autoTable({startY:Math.max(y1,doc.lastAutoTable.finalY)+10,head:[['N°','Repère','Bât.','Niv.','Local','Modèle','N° de série','Adresse MAC','État','Voyant']],
+   body:a.map((r,i)=>line(r,i).slice(0,10)),theme:'striped',headStyles:{fillColor:B},styles:{fontSize:7.5,cellPadding:1.4},columnStyles:{0:{cellWidth:8},6:{font:'courier'},7:{font:'courier'}},
+   didParseCell:c=>{if(c.section==='body'&&((c.column.index===8&&isBad(a[c.row.index]))||(c.column.index===9&&ledKo(a[c.row.index])))){c.cell.styles.textColor=R;c.cell.styles.fontStyle='bold'}},margin:{left:14,right:14}});
+  const ar=a.filter(r=>isBad(r)||ledKo(r)||r.com);
+  if(ar.length)doc.autoTable({startY:doc.lastAutoTable.finalY+10,head:[['Repère','Emplacement','État','Voyant','Commentaire']],body:ar.map(r=>[r.rep||'',where(r),isDone(r)?ETATS[r.etat]:'À relever',ledTxt(r)||'Non vérifié',r.com||'']),theme:'grid',headStyles:{fillColor:R},styles:{fontSize:8.5},margin:{left:14,right:14}});
   if(withPh){
    const ph=a.filter(r=>r.ph||(r.vu||[]).length);
    if(ph.length){
@@ -469,7 +476,7 @@ async function pdfBlob(withPh){
      n++;emsg(`Ajout des photos… ${n}/${ph.length}`);
      if(y+chh+14>282){doc.addPage();y=18}
      doc.setTextColor(20);doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.text(r.rep||'Sans repère',14,y);
-     doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(90);doc.text([where(r),r.sn?'S/N '+r.sn:'',r.mac||''].filter(Boolean).join('     '),14,y+4.5,{maxWidth:182});
+     doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(90);doc.text([where(r),r.sn?'S/N '+r.sn:'',r.mac||'',r.led?'Voyant '+ledTxt(r).toLowerCase():''].filter(Boolean).join('     '),14,y+4.5,{maxWidth:182});
      const cells=[...(r.ph?[[r.id,'Étiquette']]:[]),...(r.vu||[]).map(k=>[k,"Vue d'ensemble"])];
      for(let j=0;j<cells.length&&j<4;j++){
       const x=14+j*(cw+gx),yy=y+7;
@@ -679,6 +686,7 @@ $('#f-close').onclick=closeForm;
 $('#f-save').onclick=()=>submit(false);
 $('#f-next').onclick=()=>submit(true);
 $('#f-etat').onclick=e=>{const b=e.target.closest('button');if(b)setEtat(b.dataset.v)};
+$('#f-led').onclick=e=>{const b=e.target.closest('button');if(b)setLed(led===b.dataset.v?'':b.dataset.v)};
 $('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const c=$('#chips').codes[+b.dataset.i];if(b.dataset.t==='mac')F('mac').value=normMac(c)||findMac(c)||c;else F('sn').value=c.toUpperCase();dupCheck()};
 F('sn').oninput=dupCheck;F('mac').oninput=dupCheck;F('rep').onchange=adoptRep;
 F('mac').onblur=()=>{const m=normMac(F('mac').value);if(m)F('mac').value=m};

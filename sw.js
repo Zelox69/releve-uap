@@ -1,5 +1,5 @@
 // Cache hors ligne de l'appli de relevé UAP. Changer V à chaque mise à jour des fichiers.
-const V = 'releve-uap-v5';
+const V = 'releve-uap-v6';
 const FILES = [
   './', './index.html', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png',
