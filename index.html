@@ -91,6 +91,8 @@ fieldset{border:0;padding:0;margin:0}legend{font-size:14px;font-weight:600;color
 .fa button{min-height:56px;font-size:17px}
 #f-del{background:transparent;color:var(--red);border-color:var(--red);justify-self:start}
 #f-msg{color:var(--red);font-weight:600;margin:0}#f-msg:empty{display:none}
+
+.qb{margin:10px 0}.qb .t{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px;font-weight:600}.qb .t span:last-child{font-variant-numeric:tabular-nums}.qb .b2{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin-top:4px}.qb .b2 div{height:100%;background:var(--blue)}.qb .b2 div.hot{background:var(--red)}.qb .s{font-size:13px;color:var(--mute)}
 #vues{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}#vues:empty{display:none}
 .vu{position:relative}.vu img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block;background:#000}
 .vu button{position:absolute;top:4px;right:4px;min-height:36px;padding:2px 8px;font-size:13px;background:rgba(0,0,0,.65);color:#fff;border:0}
@@ -167,6 +169,12 @@ button:disabled{opacity:.45;cursor:default}
   <div class="g2"><label>Code d'équipe<input id="c-code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Code donné par Andy"></label></div>
   <div class="g2"><button id="c-sync" class="sec">Activer la synchro</button><button id="c-now">Synchroniser maintenant</button></div>
   <p id="y-msg" class="mute"></p>
+  <div id="quota" hidden>
+   <p class="sub">Espace utilisé sur le serveur</p>
+   <div id="q-rows"></div>
+   <p id="q-note" class="mute" style="font-size:13px;margin:6px 0 8px"></p>
+   <button id="q-btn">Actualiser</button>
+  </div>
   <p class="sub">Sauvegarde</p>
   <p class="mute" style="margin:0 0 8px">Tout est gardé sur ce téléphone. En fin de journée, fais une sauvegarde complète (relevés + photos) et envoie-la-toi par mail ou dans Fichiers.</p>
   <div class="g2"><button id="b-save" class="sec">Sauvegarde complète</button><button id="b-rest">Restaurer une sauvegarde</button></div>
@@ -176,7 +184,7 @@ button:disabled{opacity:.45;cursor:default}
   <p class="mute" style="margin:0 0 8px">L'export global regroupe tout dans un seul ZIP : tableau Excel, rapport PDF, toutes les photos nommées par repère et la sauvegarde complète. Une fois le ZIP vérifié, tu peux vider le serveur.</p>
   <div class="g2"><button id="b-zip" class="sec">Export global (ZIP)</button><button id="b-purge" style="color:var(--red);border-color:var(--red)">Fin de chantier : vider le serveur</button></div>
   <p id="g-msg" class="mute" role="status"></p>
-  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 8 (étiquettes Andrew)</p>
+  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 9 (quotas)</p>
  </details>
 </section>
 
@@ -670,8 +678,26 @@ async function enableSync(){
  try{await api('check')}catch(e){S.code=old;ym(e&&e.code==='bad_code'?"Code refusé : vérifie-le.":e&&e.code==='not_configured'?"Le serveur n'a pas encore de code d'équipe.":"Serveur injoignable, réessaie avec du réseau.");return}
  if(code!==old){S.cursor=null;for(const r of all()){dirty.add(r.id);for(const k of[r.ph?r.id:'',...(r.vu||[])].filter(Boolean))upq.add(k)}S.cfgDirty=S.cfgDirty||!!(cfg.site||cfg.foot)}
  await saveSync();$('#c-code').value='';$('#c-code').placeholder='Code enregistré';$('#c-sync').textContent='Changer le code';
- ym('Synchro activée : envoi et réception en cours…');await sync();ym(yErr?`Problème : ${yErr}.`:'Synchro activée. Les autres appareils avec le même code voient les mêmes antennes.');
+ ym('Synchro activée : envoi et réception en cours…');await sync();ym(yErr?`Problème : ${yErr}.`:'Synchro activée. Les autres appareils avec le même code voient les mêmes antennes.');loadQuota();
 }
+const MB=1048576,fmtB=b=>(b>=1024*MB?(b/1024/MB).toFixed(2).replace('.',',')+' Go':b>=MB?(b/MB).toFixed(1).replace('.',',')+' Mo':Math.max(1,Math.round(b/1024))+' Ko').replace(/,0+ /,' ');
+function qRow(t,used,max,sub){const p=Math.min(100,used/max*100);return`<div class="qb"><div class="t"><span>${t}</span><span>${fmtB(used)} / ${fmtB(max)} · ${p<1?'< 1':Math.round(p)} %</span></div><div class="b2"><div class="${p>80?'hot':''}" style="width:${Math.max(p,.5)}%"></div></div>${sub?`<div class="s">${sub}</div>`:''}</div>`}
+async function loadQuota(){
+ if(!S.code){$('#quota').hidden=true;return}
+ $('#quota').hidden=false;
+ if(!navigator.onLine){$('#q-note').textContent='Hors ligne : les chiffres seront mis à jour avec du réseau.';return}
+ $('#q-note').textContent='Lecture…';
+ try{
+  const{stats:q}=await api('stats'),n=+q.releves||0,obj=Math.max(+cfg.objectif||0,+q.antennes||0);
+  const proj=n?q.storage_uap/n*obj:0;
+  $('#q-rows').innerHTML=
+   qRow('Base de données (projet)',+q.db_total,500*MB,`dont relevé UAP : ${fmtB(+q.db_uap)} · ${q.antennes} antennes, ${n} relevées`)+
+   qRow('Stockage des photos',+q.storage_total,1024*MB,`dont relevé UAP : ${fmtB(+q.storage_uap)} (${q.photos_uap} photos)${proj?` · à ce rythme, ~${fmtB(proj)} pour ${obj} antennes`:''}`);
+  $('#q-note').textContent=`Mis à jour à ${new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}. Plafonds de l'offre gratuite Supabase : 500 Mo de base par projet, 1 Go de photos et 5 Go de trafic par mois pour tout ton compte (le trafic ne peut pas être mesuré ici). Un projet gratuit se met en pause après une semaine sans activité.`;
+ }catch(e){$('#q-note').textContent='Impossible de lire l’espace utilisé : '+errTxt(e)+'.'}
+}
+$('#q-btn').onclick=loadQuota;
+document.querySelector('details').addEventListener('toggle',e=>{if(e.target.open)loadQuota()});
 $('#c-sync').onclick=enableSync;
 $('#c-now').onclick=async()=>{if(!S.code){$('#y-msg').textContent="Entre d'abord le code d'équipe.";return}await sync();$('#y-msg').textContent=yErr?`Problème : ${yErr}.`:'À jour.'};
 addEventListener('online',()=>{syncUi();sync()});addEventListener('offline',syncUi);
