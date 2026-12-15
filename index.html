@@ -171,6 +171,10 @@ button:disabled{opacity:.45;cursor:default}
   <div class="g2"><button id="b-save" class="sec">Sauvegarde complète</button><button id="b-rest">Restaurer une sauvegarde</button></div>
   <input id="restf" type="file" accept=".json,application/json" hidden>
   <p id="s-msg" class="mute"></p>
+  <p class="sub">Fin de chantier</p>
+  <p class="mute" style="margin:0 0 8px">L'export global regroupe tout dans un seul ZIP : tableau Excel, rapport PDF, toutes les photos nommées par repère et la sauvegarde complète. Une fois le ZIP vérifié, tu peux vider le serveur.</p>
+  <div class="g2"><button id="b-zip" class="sec">Export global (ZIP)</button><button id="b-purge" style="color:var(--red);border-color:var(--red)">Fin de chantier : vider le serveur</button></div>
+  <p id="g-msg" class="mute" role="status"></p>
  </details>
 </section>
 
@@ -286,6 +290,8 @@ function adoptRep(){
  if(!m||(cur&&cur.id&&isDone(cur)))return;
  cur={...m};['bat','niv','loc'].forEach(k=>{if(m[k])F(k).value=m[k]});
  if(m.mod&&!F('mod').value)F('mod').value=m.mod;
+ vues=[...(m.vu||[]).map(key=>({key})),...vues.filter(v=>v.blob)];drawVues();
+ if(m.ph&&!curBlob)phUrl(m.id).then(u=>{if(u&&cur&&cur.id===m.id&&!curBlob){F('img').src=u;F('img').hidden=false}}).catch(()=>{});
  F('del').hidden=false;$('#f-title').textContent=m.rep;dupCheck();
 }
 function collect(){
@@ -410,7 +416,10 @@ const line=(r,i)=>[i+1,r.rep||'',r.bat||'',r.niv||'',r.loc||'',r.mod||'',r.sn||'
 function stats(a){const by={};for(const r of a){const k=r.bat||'Sans bâtiment';by[k]=by[k]||{t:0,d:0,b:0};by[k].t++;if(isDone(r))by[k].d++;if(isBad(r))by[k].b++}return by}
 async function xls(){
  emsg('Préparation du tableau…');$('#ready').hidden=true;
- try{
+ try{offer(fname()+'.xlsx',await xlsBlob())}catch(e){emsg('Impossible de préparer le fichier Excel.')}
+}
+async function xlsBlob(){
+ {
   const X=await loadLib('lib/xlsx.full.min.js','XLSX');
   const a=sorted(),wb=X.utils.book_new();
   const ws=X.utils.aoa_to_sheet([COLS,...a.map(line)]);ws['!cols']=[5,14,10,8,18,14,18,19,18,30,16,14,10].map(w=>({wch:w}));ws['!autofilter']={ref:ws['!ref']};
@@ -418,12 +427,15 @@ async function xls(){
   const by=stats(a),done=a.filter(isDone).length;
   const syn=[['Relevé antennes UAP — STMicroelectronics'+(cfg.site?' '+cfg.site:'')],['Date',new Date().toLocaleDateString('fr-FR')],['Prévues',Math.max(+cfg.objectif||0,a.length)],['Relevées',done],[],['État','Nombre'],...Object.entries(ETATS).map(([k,v])=>[v,a.filter(r=>r.etat===k).length]),['À relever',a.filter(r=>!isDone(r)).length],[],['Bâtiment','Antennes','Relevées','Anomalies'],...Object.entries(by).sort((x,y)=>coll.compare(x[0],y[0])).map(([k,v])=>[k,v.t,v.d,v.b])];
   const s2=X.utils.aoa_to_sheet(syn);s2['!cols']=[{wch:34},{wch:12},{wch:10},{wch:10}];X.utils.book_append_sheet(wb,s2,'Synthèse');
-  offer(fname()+'.xlsx',new Blob([X.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
- }catch(e){emsg('Impossible de préparer le fichier Excel.')}
+  return new Blob([X.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+ }
 }
 async function pdf(){
  emsg('Préparation du rapport…');$('#ready').hidden=true;
- try{
+ try{offer(fname()+'.pdf',await pdfBlob($('#x-ph').checked))}catch(e){emsg('Impossible de préparer le PDF.')}
+}
+async function pdfBlob(withPh){
+ {
   await loadLib('lib/jspdf.umd.min.js');await loadLib('lib/jspdf.plugin.autotable.min.js');
   const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),B=[11,85,196],R=[228,0,43];
   const a=sorted(),done=a.filter(isDone),bad=a.filter(isBad),tgt=Math.max(+cfg.objectif||0,a.length);
@@ -448,7 +460,7 @@ async function pdf(){
    didParseCell:c=>{if(c.section==='body'&&c.column.index===8&&isBad(a[c.row.index])){c.cell.styles.textColor=R;c.cell.styles.fontStyle='bold'}},margin:{left:14,right:14}});
   const ar=a.filter(r=>isBad(r)||r.com);
   if(ar.length)doc.autoTable({startY:doc.lastAutoTable.finalY+10,head:[['Repère','Emplacement','État','Commentaire']],body:ar.map(r=>[r.rep||'',where(r),isDone(r)?ETATS[r.etat]:'À relever',r.com||'']),theme:'grid',headStyles:{fillColor:R},styles:{fontSize:8.5},margin:{left:14,right:14}});
-  if($('#x-ph').checked){
+  if(withPh){
    const ph=a.filter(r=>r.ph||(r.vu||[]).length);
    if(ph.length){
     doc.addPage();doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(20);doc.text('Photos',14,18);
@@ -472,8 +484,8 @@ async function pdf(){
   const np=doc.getNumberOfPages(),foot=cfg.foot||'BTLS - Basse Tension Lamberton Solutions';
   for(let i=1;i<=np;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(120);doc.setFont('helvetica','normal');
    doc.text(foot,14,290,{maxWidth:160});doc.text(`${i} / ${np}`,196,290,{align:'right'})}
-  offer(fname()+'.pdf',doc.output('blob'));
- }catch(e){emsg('Impossible de préparer le PDF.')}
+  return doc.output('blob');
+ }
 }
 async function copyTab(){
  const t=[COLS,...sorted().map(line)].map(r=>r.map(v=>String(v).replace(/[\t\n]/g,' ')).join('\t')).join('\n');
@@ -484,13 +496,52 @@ async function copyTab(){
 const toData=b=>new Promise((ok,ko)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=ko;f.readAsDataURL(b)});
 function toBlob(d){const[h,b]=d.split(','),s=atob(b),a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return new Blob([a],{type:(h.match(/:(.*?);/)||[])[1]||'image/jpeg'})}
 const smsg=t=>{$('#s-msg').textContent=t};
+async function backupBlob(){
+ const photos={};for(const r of all())for(const k of[r.ph?r.id:'',...(r.vu||[])].filter(Boolean)){const b=await getPh(k);if(b)photos[k]=await toData(b)}
+ return new Blob([JSON.stringify({app:'releve-uap',v:1,cfg,items:all(),photos})],{type:'application/json'});
+}
+async function exportAll(){
+ const em=t=>{$('#g-msg').textContent=t};$('#ready').hidden=true;
+ try{
+  if(S.code&&navigator.onLine){em('Synchro avant export…');await sync()}
+  const missing=[...dlq].length;
+  em('Préparation du tableau Excel…');const x=await xlsBlob();
+  em('Préparation du rapport PDF…');const pd=await pdfBlob(true);
+  em('Préparation de la sauvegarde…');const bk=await backupBlob();
+  const JSZip=await loadLib('lib/jszip.min.js','JSZip'),z=new JSZip(),base=fname();
+  z.file(base+'.xlsx',x);z.file(base+'_rapport.pdf',pd);z.file('Sauvegarde_complete_releve_UAP.json',bk);
+  const used=new Set(),safe=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9_.-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,60);
+  let n=0;
+  for(const r of sorted()){
+   const nm=safe(r.rep)||('sans-repere_'+r.id.slice(-5));
+   const ks=[...(r.ph?[[r.id,'etiquette']]:[]),...(r.vu||[]).map((k,i)=>[k,'vue-'+(i+1)])];
+   for(const[k,l]of ks){const b=await getPh(k);if(!b)continue;let f=`photos/${nm}_${l}.jpg`;if(used.has(f))f=`photos/${nm}_${r.id.slice(-5)}_${l}.jpg`;used.add(f);z.file(f,b,{compression:'STORE'});n++}
+  }
+  z.file('LISEZMOI.txt',`Relevé des antennes UAP - STMicroelectronics${cfg.site?' '+cfg.site:''}\r\nExport du ${new Date().toLocaleString('fr-FR')}\r\n\r\n- ${base}.xlsx : tableau complet\r\n- ${base}_rapport.pdf : rapport avec photos\r\n- photos/ : ${n} photos (étiquettes et vues d'ensemble), nommées par repère\r\n- Sauvegarde_complete_releve_UAP.json : à restaurer dans l'appli (Réglages > Restaurer une sauvegarde)\r\n`);
+  em('Compression du ZIP…');
+  const blob=await z.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}},m=>em(`Compression du ZIP… ${Math.round(m.percent)} %`));
+  offer(`Export_global_releve_UAP_${new Date().toISOString().slice(0,10)}.zip`,blob);
+  em(`Export prêt : ${all().length} antennes, ${n} photos (${(blob.size/1048576).toFixed(1)} Mo). Touche « Envoyer / Enregistrer » dans Rapport.`+(missing?` Attention : ${missing} photo(s) pas encore reçue(s) sur cet appareil.`:''));
+ }catch(e){em('Export impossible : '+((e&&e.message)||e))}
+}
+let purgeArm=false;
+async function purge(){
+ const em=t=>{$('#g-msg').textContent=t};
+ if(!S.code){em("La synchro n'est pas activée sur cet appareil : rien à vider.");return}
+ if(!purgeArm){purgeArm=true;$('#b-purge').textContent='Je confirme : tout supprimer du serveur';em("Fais d'abord l'export global et vérifie-le. Les données resteront sur ce téléphone, mais plus aucun appareil ne pourra se synchroniser.");return}
+ purgeArm=false;$('#b-purge').textContent='Fin de chantier : vider le serveur';
+ try{em('Suppression sur le serveur…');const r=await api('purge',{confirm:'SUPPRIMER'});
+  S={code:'',cursor:null,last:0,cfgDirty:false};dirty.clear();tomb={};upq.clear();rmq.clear();dlq.clear();await saveSync();syncUi();
+  $('#c-code').placeholder="Code donné par Andy";$('#c-sync').textContent='Activer la synchro';
+  em(`Serveur vidé (${r.rows||0} antennes, ${r.photos||0} photos supprimées). Les données restent sur ce téléphone.`);
+ }catch(e){em('Suppression impossible : '+errTxt(e))}
+}
 async function backup(){
  smsg('Préparation de la sauvegarde…');
  try{
-  const photos={};for(const r of all())for(const k of[r.ph?r.id:'',...(r.vu||[])].filter(Boolean)){const b=await getPh(k);if(b)photos[k]=await toData(b)}
   const d=new Date(),p=n=>String(n).padStart(2,'0');
   const name=`Sauvegarde_releve_UAP_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}h${p(d.getMinutes())}.json`;
-  offer(name,new Blob([JSON.stringify({app:'releve-uap',v:1,cfg,items:all(),photos})],{type:'application/json'}));
+  offer(name,await backupBlob());
   smsg(`Sauvegarde prête (${all().length} antennes) : touche « Envoyer / Enregistrer » dans Rapport.`);
  }catch(e){smsg('Sauvegarde impossible : '+((e&&e.message)||e))}
 }
@@ -645,6 +696,8 @@ $('#c-by').onchange=e=>{cfg.by=e.target.value.trim();saveCfg(true)};
 $('#c-foot').onchange=e=>{cfg.foot=e.target.value.trim();saveCfg()};
 $('#c-go').onclick=importList;
 $('#b-save').onclick=backup;
+$('#b-zip').onclick=exportAll;
+$('#b-purge').onclick=purge;
 $('#b-rest').onclick=()=>$('#restf').click();
 $('#restf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)restore(f)};
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheet').hidden)closeForm()});
