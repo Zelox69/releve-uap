@@ -105,7 +105,7 @@ button:disabled{opacity:.45;cursor:default}
   <h1>Antennes UAP<span id="h-site">STMicroelectronics</span></h1>
   <div class="big"><b id="s-done">0</b><i id="s-tot">/ 100 relevées</i></div>
   <div class="bar"><div id="s-bar"></div></div>
-  <div class="stats"><span id="s-todo"></span><span id="s-anom"></span></div>
+  <div class="stats"><span id="s-todo"></span><span id="s-anom"></span><span id="s-sync"></span></div>
   <p class="note" id="note"></p>
   <p class="note" id="inst"></p>
  </div>
@@ -161,6 +161,11 @@ button:disabled{opacity:.45;cursor:default}
    <textarea id="c-imp" rows="5" placeholder="AP-B1-001	B1	RDC	Hall&#10;AP-B1-002	B1	N1	Bureau 104"></textarea>
   </label>
   <p><button id="c-go" class="sec">Importer la liste</button> <span id="c-msg" class="mute"></span></p>
+  <p class="sub">Synchronisation entre appareils</p>
+  <p class="mute" style="margin:0 0 8px">Avec le même code d'équipe, tous les téléphones et l'ordinateur partagent les mêmes antennes et photos. Sans réseau, tout reste enregistré ici et part dès que le réseau revient.</p>
+  <div class="g2"><label>Code d'équipe<input id="c-code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Code donné par Andy"></label></div>
+  <div class="g2"><button id="c-sync" class="sec">Activer la synchro</button><button id="c-now">Synchroniser maintenant</button></div>
+  <p id="y-msg" class="mute"></p>
   <p class="sub">Sauvegarde</p>
   <p class="mute" style="margin:0 0 8px">Tout est gardé sur ce téléphone. En fin de journée, fais une sauvegarde complète (relevés + photos) et envoie-la-toi par mail ou dans Fichiers.</p>
   <div class="g2"><button id="b-save" class="sec">Sauvegarde complète</button><button id="b-rest">Restaurer une sauvegarde</button></div>
@@ -296,7 +301,7 @@ function collect(){
 }
 async function submit(next){
  const r=collect();if(!r)return;
- const blob=curBlob;if(blob)r.ph=1;
+ const blob=curBlob;if(blob){r.ph=1;r.phv=Date.now()}
  const nv=vues.map((v,i)=>({...v,key:v.key||r.id+'_v'+Date.now().toString(36)+i})),dv=vDel.slice();
  r.vu=nv.map(v=>v.key);
  closeForm();if(next)$('#cam').click();
@@ -306,6 +311,7 @@ async function submit(next){
   for(const v of nv)if(v.blob){await putPh(v.key,v.blob);purl.set(v.key,v.url)}
   for(const k of dv){await op('photos','readwrite',s=>s.delete(k));if(purl.has(k)){URL.revokeObjectURL(purl.get(k));purl.delete(k)}}
   await putRec(r);
+  dv.forEach(k=>{upq.delete(k);rmq.add(k)});markDirty(r.id,[blob?r.id:'',...nv.filter(v=>v.blob).map(v=>v.key)].filter(Boolean));
  }catch(e){fail(e)}
 }
 function drawVues(){
@@ -377,8 +383,8 @@ async function importPhotos(files){
   try{
    const{blob,codes}=await analyse(f),{sn,mac}=classify(codes),a=all();
    if((sn&&a.some(r=>(r.sn||'').toUpperCase()===sn))||(mac&&a.some(r=>normMac(r.mac)===mac))){dup++;continue}
-   const r={id:'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),rep:'',bat:'',niv:'',loc:'',mod:'',sn,mac,com:codes.length?'':'Aucun code lu sur la photo',etat:codes.length?'ok':'',at:f.lastModified||Date.now(),maj:Date.now(),by:cfg.by||'',ph:1};
-   await putPh(r.id,blob);await putRec(r);items.set(r.id,r);if(codes.length)lus++;add++;render();
+   const r={id:'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),rep:'',bat:'',niv:'',loc:'',mod:'',sn,mac,com:codes.length?'':'Aucun code lu sur la photo',etat:codes.length?'ok':'',at:f.lastModified||Date.now(),maj:Date.now(),by:cfg.by||'',ph:1,phv:Date.now()};
+   await putPh(r.id,blob);await putRec(r);markDirty(r.id,[r.id]);items.set(r.id,r);if(codes.length)lus++;add++;render();
   }catch(e){}
  }
  note(`${add} photo${add>1?'s':''} ajoutée${add>1?'s':''}, codes lus sur ${lus}${dup?` · ${dup} déjà relevée${dup>1?'s':''}, ignorée${dup>1?'s':''}`:''}. Complète le repère et l'emplacement dans « À compléter ».`);
@@ -491,7 +497,7 @@ async function backup(){
 async function restore(file){
  try{
   const d=JSON.parse(await file.text());if(d.app!=='releve-uap'||!Array.isArray(d.items))throw new Error("ce fichier n'est pas une sauvegarde de cette appli");
-  for(const r of d.items){if(!r||!r.id)continue;await putRec(r);items.set(r.id,r);for(const k of[r.id,...(r.vu||[])])if(d.photos&&d.photos[k]){await putPh(k,toBlob(d.photos[k]));purl.delete(k)}}
+  for(const r of d.items){if(!r||!r.id)continue;await putRec(r);items.set(r.id,r);const ks=[];for(const k of[r.id,...(r.vu||[])])if(d.photos&&d.photos[k]){await putPh(k,toBlob(d.photos[k]));purl.delete(k);ks.push(k)}markDirty(r.id,ks)}
   if(d.cfg){cfg={...cfg,...d.cfg};fillCfg();await saveCfg()}
   render();smsg(`${d.items.length} antennes restaurées.`);
  }catch(e){smsg('Restauration impossible : '+((e&&e.message)||e))}
@@ -504,15 +510,105 @@ async function importList(){
  const have=new Set(all().map(r=>(r.rep||'').toLowerCase()));let n=0;
  try{
   for(const[rep,bat,niv,loc]of lines){if(have.has(rep.toLowerCase()))continue;have.add(rep.toLowerCase());
-   const r={id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),rep,bat:bat||'',niv:niv||'',loc:loc||'',etat:'',plan:true,at:0};
-   await putRec(r);items.set(r.id,r);n++}
+   const id='p_'+rep.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80);if(items.has(id))continue;
+   const r={id,rep,bat:bat||'',niv:niv||'',loc:loc||'',etat:'',plan:true,at:0,maj:Date.now()};
+   await putRec(r);items.set(r.id,r);markDirty(r.id);n++}
  }catch(e){fail(e)}
  $('#c-msg').textContent=n?`${n} antenne${n>1?'s':''} ajoutée${n>1?'s':''} à la liste.`:'Rien de nouveau à importer.';if(n)$('#c-imp').value='';
  if(n&&(+cfg.objectif||0)<all().length){cfg.objectif=all().length;fillCfg();await saveCfg()}
  render();
 }
-async function saveCfg(){render();try{await op('kv','readwrite',s=>s.put(cfg,'cfg'))}catch(e){fail(e)}}
+async function saveCfg(local){if(!local){cfg.maj=Date.now();S.cfgDirty=true;kick()}render();try{await op('kv','readwrite',s=>s.put(cfg,'cfg'))}catch(e){fail(e)}}
 function fillCfg(){$('#c-site').value=cfg.site||'';$('#c-obj').value=cfg.objectif||'';$('#c-by').value=cfg.by||'';$('#c-foot').value=cfg.foot||''}
+
+
+/* ---------- synchronisation (Supabase, fonction uap-sync) ---------- */
+const API='https://cgjqrmfzsnrcsrtpttix.supabase.co/functions/v1/uap-sync';
+let S={code:'',cursor:null,last:0,cfgDirty:false},dirty=new Set(),tomb={},upq=new Set(),rmq=new Set(),dlq=new Set(),syncing=false,syncAgain=false,yErr='',kickT=0;
+const saveSync=()=>op('kv','readwrite',s=>{s.put(S,'sync');s.put([...dirty],'dirty');s.put(tomb,'tomb');s.put([...upq],'upq');s.put([...dlq],'dlq');return s.put([...rmq],'rmq')}).catch(()=>{});
+function kick(){if(!S.code)return;clearTimeout(kickT);kickT=setTimeout(sync,1500)}
+function markDirty(id,keys=[]){dirty.add(id);delete tomb[id];keys.forEach(k=>{upq.add(k);rmq.delete(k)});saveSync();syncUi();kick()}
+function markDel(id,keys=[]){dirty.delete(id);tomb[id]=Date.now();keys.forEach(k=>{upq.delete(k);dlq.delete(k);rmq.add(k)});saveSync();syncUi();kick()}
+const nPend=()=>dirty.size+Object.keys(tomb).length+upq.size+(S.cfgDirty?1:0);
+function syncUi(){
+ const el=$('#s-sync');if(!S.code){el.textContent='';return}
+ const n=nPend(),h=S.last?new Date(S.last).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):'';
+ el.textContent=syncing?'Synchro en cours…':!navigator.onLine?`Hors ligne${n?` · ${n} en attente`:''}`:yErr?`Synchro : ${yErr}${n?` · ${n} en attente`:''}`:n?`${n} en attente de synchro`:h?`Synchronisé à ${h}`:'';
+ el.className=yErr&&navigator.onLine?'r':'';
+}
+async function api(a,body,k){
+ const bin=body instanceof Blob,ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),45000);
+ try{
+  const r=await fetch(API+'?a='+a+(k?'&k='+encodeURIComponent(k):''),{method:'POST',signal:ctl.signal,headers:{'x-uap-code':S.code,'content-type':bin?'image/jpeg':'application/json'},body:bin?body:JSON.stringify(body||{})});
+  if(a==='get'){if(r.status===404)return null;if(!r.ok)throw Object.assign(new Error('HTTP '+r.status),{code:'http'});return await r.blob()}
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw Object.assign(new Error(j.error||('HTTP '+r.status)),{code:j.error||'http'});
+  return j;
+ }finally{clearTimeout(t)}
+}
+const errTxt=e=>e&&e.code==='bad_code'?"code d'équipe refusé":e&&e.code==='not_configured'?'serveur pas encore configuré':'serveur injoignable';
+async function applyRemote(row){
+ if(row.id==='__cfg'){if(!S.cfgDirty&&(+row.maj||0)>=(cfg.maj||0)){cfg={...cfg,...row.data,maj:+row.maj};fillCfg();await op('kv','readwrite',s=>s.put(cfg,'cfg'))}return}
+ const loc=items.get(row.id),rm=+row.maj||0;
+ if(row.deleted){
+  if(!loc||(dirty.has(row.id)&&(loc.maj||0)>rm))return;
+  items.delete(row.id);await op('uap','readwrite',s=>s.delete(row.id));
+  for(const k of[row.id,...(loc.vu||[])]){dlq.delete(k);await op('photos','readwrite',s=>s.delete(k))}
+  return;
+ }
+ if(tomb[row.id]&&tomb[row.id]>=rm)return;
+ if(loc&&(loc.maj||0)>=rm)return;
+ const r={...row.data,id:row.id,maj:rm};
+ if(loc)for(const k of(loc.vu||[]))if(!(r.vu||[]).includes(k)){await op('photos','readwrite',s=>s.delete(k));purl.delete(k)}
+ if(r.ph&&loc&&loc.phv!==r.phv){await op('photos','readwrite',s=>s.delete(r.id));if(purl.has(r.id)){URL.revokeObjectURL(purl.get(r.id));purl.delete(r.id)}}
+ items.set(r.id,r);await putRec(r);dirty.delete(r.id);
+ for(const k of[r.ph?r.id:'',...(r.vu||[])].filter(Boolean))if(!upq.has(k))dlq.add(k);
+}
+async function sync(){
+ if(!S.code||!idb)return;
+ if(syncing){syncAgain=true;return}
+ if(!navigator.onLine){syncUi();return}
+ syncing=true;syncUi();
+ try{
+  const ids=[...dirty];
+  for(let i=0;i<ids.length;i+=100){
+   const part=ids.slice(i,i+100),rows=part.map(id=>items.get(id)).filter(Boolean).map(r=>{const d={...r};return{id:r.id,data:d,maj:r.maj||r.at||Date.now()}});
+   if(rows.length)await api('push',{rows});
+   part.forEach(id=>{const r=items.get(id);if(!r||rows.find(x=>x.id===id&&x.maj===(r.maj||r.at||x.maj)))dirty.delete(id)});
+   await saveSync();
+  }
+  if(S.cfgDirty){await api('push',{rows:[{id:'__cfg',data:{site:cfg.site||'',objectif:cfg.objectif||100,foot:cfg.foot||''},maj:cfg.maj||Date.now()}]});S.cfgDirty=false;await saveSync()}
+  const t=Object.entries(tomb);
+  if(t.length){await api('push',{rows:t.map(([id,maj])=>({id,maj,deleted:true,data:{}}))});t.forEach(([id])=>delete tomb[id]);await saveSync()}
+  for(const k of[...upq]){const b=await getPh(k);if(b)await api('put',b,k);upq.delete(k);await saveSync();syncUi()}
+  if(rmq.size){const ks=[...rmq].slice(0,100);await api('rm',{keys:ks});ks.forEach(k=>rmq.delete(k));await saveSync()}
+  let since=S.cursor,more=true,got=0;
+  while(more){const{rows}=await api('pull',{since});for(const row of rows){await applyRemote(row);since=row.updated_at;got++}more=rows.length===500}
+  S.cursor=since;await saveSync();if(got)render();
+  for(const k of[...dlq]){
+   if(await getPh(k)){dlq.delete(k);continue}
+   const b=await api('get',null,k);if(b&&b.size){await putPh(k,b);purl.delete(k);dlq.delete(k)}
+  }
+  S.last=Date.now();yErr='';await saveSync();render();
+ }catch(e){yErr=errTxt(e);if(e&&e.code==='bad_code')$('#y-msg').textContent="Le code d'équipe n'est pas bon : vérifie-le et réactive la synchro."}
+ finally{syncing=false;syncUi();if(syncAgain){syncAgain=false;setTimeout(sync,800)}}
+}
+async function enableSync(){
+ const code=$('#c-code').value.trim(),ym=t=>{$('#y-msg').textContent=t};
+ if(code.length<6){ym("Le code d'équipe fait au moins 6 caractères.");return}
+ if(!navigator.onLine){ym("Il faut du réseau pour activer la synchro.");return}
+ ym('Vérification du code…');
+ const old=S.code;S.code=code;
+ try{await api('check')}catch(e){S.code=old;ym(e&&e.code==='bad_code'?"Code refusé : vérifie-le.":e&&e.code==='not_configured'?"Le serveur n'a pas encore de code d'équipe.":"Serveur injoignable, réessaie avec du réseau.");return}
+ if(code!==old){S.cursor=null;for(const r of all()){dirty.add(r.id);for(const k of[r.ph?r.id:'',...(r.vu||[])].filter(Boolean))upq.add(k)}S.cfgDirty=S.cfgDirty||!!(cfg.site||cfg.foot)}
+ await saveSync();$('#c-code').value='';$('#c-code').placeholder='Code enregistré';$('#c-sync').textContent='Changer le code';
+ ym('Synchro activée : envoi et réception en cours…');await sync();ym(yErr?`Problème : ${yErr}.`:'Synchro activée. Les autres appareils avec le même code voient les mêmes antennes.');
+}
+$('#c-sync').onclick=enableSync;
+$('#c-now').onclick=async()=>{if(!S.code){$('#y-msg').textContent="Entre d'abord le code d'équipe.";return}await sync();$('#y-msg').textContent=yErr?`Problème : ${yErr}.`:'À jour.'};
+addEventListener('online',()=>{syncUi();sync()});addEventListener('offline',syncUi);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync()});
+setInterval(()=>{if(document.visibilityState==='visible')sync()},60000);
 
 /* ---------- événements ---------- */
 $('#b-scan').onclick=()=>$('#cam').click();
@@ -537,14 +633,15 @@ F('sn').oninput=dupCheck;F('mac').oninput=dupCheck;F('rep').onchange=adoptRep;
 F('mac').onblur=()=>{const m=normMac(F('mac').value);if(m)F('mac').value=m};
 F('del').onclick=async()=>{if(!cur)return;if(!delArm){delArm=true;F('del').textContent='Confirmer la suppression';return}
  const id=cur.id,ks=[id,...(cur.vu||[])];closeForm();items.delete(id);render();
- try{await op('uap','readwrite',s=>s.delete(id));for(const k of ks)await op('photos','readwrite',s=>s.delete(k))}catch(e){fail(e)}};
+ try{await op('uap','readwrite',s=>s.delete(id));for(const k of ks)await op('photos','readwrite',s=>s.delete(k))}catch(e){fail(e)}
+ markDel(id,ks)};
 $('#rows').onclick=e=>{const b=e.target.closest('.row');if(!b)return;const r=items.get(b.dataset.id);if(r)openForm(r)};
 $('#q').oninput=e=>{q=e.target.value;render()};
 $('#filt').onclick=e=>{const b=e.target.closest('button');if(!b)return;filt=b.dataset.f;for(const x of $('#filt').children)x.setAttribute('aria-pressed',x===b);render()};
 $('#x-xls').onclick=xls;$('#x-pdf').onclick=pdf;$('#x-copy').onclick=copyTab;
 $('#c-site').onchange=e=>{cfg.site=e.target.value.trim();saveCfg()};
 $('#c-obj').onchange=e=>{cfg.objectif=Math.max(1,parseInt(e.target.value)||100);saveCfg()};
-$('#c-by').onchange=e=>{cfg.by=e.target.value.trim();saveCfg()};
+$('#c-by').onchange=e=>{cfg.by=e.target.value.trim();saveCfg(true)};
 $('#c-foot').onchange=e=>{cfg.foot=e.target.value.trim();saveCfg()};
 $('#c-go').onclick=importList;
 $('#b-save').onclick=backup;
@@ -560,6 +657,11 @@ render();
   const recs=await op('uap','readonly',s=>s.getAll());recs.forEach(r=>items.set(r.id,r));
   const c=await op('kv','readonly',s=>s.get('cfg'));if(c)cfg={...cfg,...c};
   fillCfg();render();
+  const g=k=>op('kv','readonly',s=>s.get(k));
+  const ss=await g('sync');if(ss)S={...S,...ss};
+  dirty=new Set(await g('dirty')||[]);tomb=await g('tomb')||{};upq=new Set(await g('upq')||[]);rmq=new Set(await g('rmq')||[]);dlq=new Set(await g('dlq')||[]);
+  if(S.code){$('#c-code').placeholder='Code enregistré';$('#c-sync').textContent='Changer le code'}
+  syncUi();sync();
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
  }catch(e){note("Le stockage du téléphone est inaccessible (navigation privée ?) : rien ne pourra être enregistré.")}
 })();
