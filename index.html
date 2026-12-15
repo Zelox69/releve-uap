@@ -15,6 +15,7 @@
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f3f5f9,#0a101c);--card:light-dark(#fff,#111a2b);--ink:light-dark(#0c1524,#e7ecf5);--mute:light-dark(#566275,#93a0b6);--line:light-dark(#dce2eb,#24304a);--blue:light-dark(#0b55c4,#0a46a3);--link:light-dark(#0b55c4,#7fb0ff);--red:#e4002b;--redbg:light-dark(#fde8ec,#3b0f19);--okbg:light-dark(#e6effc,#13274a);--f:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--f);overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
 button,input,select,textarea{font:inherit;color:inherit}
 button,.btn{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:8px 14px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:inherit}
@@ -93,6 +94,7 @@ fieldset{border:0;padding:0;margin:0}legend{font-size:14px;font-weight:600;color
 #f-msg{color:var(--red);font-weight:600;margin:0}#f-msg:empty{display:none}
 
 .qb{margin:10px 0}.qb .t{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px;font-weight:600}.qb .t span:last-child{font-variant-numeric:tabular-nums}.qb .b2{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin-top:4px}.qb .b2 div{height:100%;background:var(--blue)}.qb .b2 div.hot{background:var(--red)}.qb .s{font-size:13px;color:var(--mute)}
+#f-conf{border:2px solid var(--red);background:var(--redbg);border-radius:12px;padding:12px;display:grid;gap:10px}#f-conf p{margin:0;font-weight:700;color:var(--red)}
 #vues{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}#vues:empty{display:none}
 .vu{position:relative}.vu img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block;background:#000}
 .vu button{position:absolute;top:4px;right:4px;min-height:36px;padding:2px 8px;font-size:13px;background:rgba(0,0,0,.65);color:#fff;border:0}
@@ -132,6 +134,7 @@ button:disabled{opacity:.45;cursor:default}
   <button data-f="anom" aria-pressed="false">Anomalies</button>
   <button data-f="nrep" aria-pressed="false">À compléter</button>
   <button data-f="ledko" aria-pressed="false">Voyant éteint / clignote</button>
+  <button data-f="novue" aria-pressed="false">Sans vue d'ensemble</button>
  </div>
  <div id="rows"></div>
  <div id="empty" hidden>Aucune antenne pour l'instant. Appuie sur « Scanner une étiquette » pour la première, ou importe la liste prévue dans les réglages en bas de page.</div>
@@ -184,7 +187,7 @@ button:disabled{opacity:.45;cursor:default}
   <p class="mute" style="margin:0 0 8px">L'export global regroupe tout dans un seul ZIP : tableau Excel, rapport PDF, toutes les photos nommées par repère et la sauvegarde complète. Une fois le ZIP vérifié, tu peux vider le serveur.</p>
   <div class="g2"><button id="b-zip" class="sec">Export global (ZIP)</button><button id="b-purge" style="color:var(--red);border-color:var(--red)">Fin de chantier : vider le serveur</button></div>
   <p id="g-msg" class="mute" role="status"></p>
-  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 9 (quotas)</p>
+  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 10 (filtre vues, contrôle voyant)</p>
  </details>
 </section>
 
@@ -213,6 +216,7 @@ button:disabled{opacity:.45;cursor:default}
   <fieldset><legend>Voyant de l'antenne</legend><div class="seg" id="f-led"></div></fieldset>
   <label>Commentaire<textarea id="f-com" rows="2"></textarea></label>
   <p id="f-msg"></p>
+  <div id="f-conf" hidden><p>Tu n'as pas indiqué l'état du voyant. Enregistrer quand même ?</p><div class="g2" style="margin:0"><button type="button" id="fc-no" class="sec">Indiquer le voyant</button><button type="button" id="fc-yes">Enregistrer sans voyant</button></div></div>
   <div class="fa"><button id="f-next" class="pri">Enregistrer et scanner la suivante</button><button id="f-save" class="sec">Enregistrer</button></div>
   <button id="f-del" hidden>Supprimer cette antenne</button>
  </div>
@@ -263,7 +267,7 @@ function render(){
  $('#s-anom').textContent=bad?`${bad} anomalie${bad>1?'s':''}`:'';$('#s-anom').className=bad?'r':'';
  $('#h-site').textContent='STMicroelectronics'+(cfg.site?' · '+cfg.site:'');
  const qq=q.trim().toLowerCase().replace(/[:\-\s]/g,'');
- const rows=sorted().filter(r=>filt==='all'||(filt==='todo'&&!isDone(r))||(filt==='done'&&isDone(r))||(filt==='anom'&&isBad(r))||(filt==='nrep'&&!r.rep)||(filt==='ledko'&&ledKo(r)))
+ const rows=sorted().filter(r=>filt==='all'||(filt==='todo'&&!isDone(r))||(filt==='done'&&isDone(r))||(filt==='anom'&&isBad(r))||(filt==='nrep'&&!r.rep)||(filt==='ledko'&&ledKo(r))||(filt==='novue'&&isDone(r)&&r.etat!=='absente'&&r.etat!=='inaccessible'&&!(r.vu||[]).length))
   .filter(r=>!qq||[r.rep,r.bat,r.niv,r.loc,r.sn,r.ref,r.mac,r.mod,r.com,ledTxt(r)].join(' ').toLowerCase().replace(/[:\-\s]/g,'').includes(qq));
  $('#rows').innerHTML=rows.map(r=>`<button class="row ${isBad(r)?'bad':isDone(r)?'ok':''}" data-id="${esc(r.id)}">
   <span><b>${esc(r.rep||'Sans repère')}</b><br><span class="l">${esc(where(r)||r.mod||'')}${vn(r)}</span></span>
@@ -286,7 +290,7 @@ function openForm(r){
  F('img').hidden=true;if(r&&r.ph)phUrl(r.id).then(u=>{if(u&&cur&&cur.id===r.id&&!curBlob){F('img').src=u;F('img').hidden=false}}).catch(()=>{});
  $('#chips').innerHTML='';$('#scanmsg').textContent='';$('#f-msg').textContent='';
  F('del').hidden=!r;F('del').textContent='Supprimer cette antenne';
- vues=(r&&r.vu||[]).map(key=>({key}));vDel=[];drawVues();
+ vues=(r&&r.vu||[]).map(key=>({key}));vDel=[];drawVues();confHide();
  dupCheck();$('#sheet').hidden=false;document.body.style.overflow='hidden';$('#sheet').scrollTop=0;
 }
 function closeForm(){$('#sheet').hidden=true;document.body.style.overflow='';cur=null}
@@ -319,8 +323,12 @@ function collect(){
  LS.set('last',{bat:r.bat,niv:r.niv,mod:r.mod});
  return r;
 }
-async function submit(next){
+let confNext=false;
+const confHide=()=>{$('#f-conf').hidden=true};
+async function submit(next,force){
  const r=collect();if(!r)return;
+ if(!force&&!r.led&&r.etat!=='absente'&&r.etat!=='inaccessible'){confNext=next;$('#f-conf').hidden=false;$('#f-conf').scrollIntoView({block:'center'});return}
+ confHide();
  const blob=curBlob;if(blob){r.ph=1;r.phv=Date.now()}
  const nv=vues.map((v,i)=>({...v,key:v.key||r.id+'_v'+Date.now().toString(36)+i})),dv=vDel.slice();
  r.vu=nv.map(v=>v.key);
@@ -720,9 +728,11 @@ $('#gal1').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)onPhoto
 $('#cam').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if($('#sheet').hidden)openForm(null);onPhoto(f)};
 $('#f-close').onclick=closeForm;
 $('#f-save').onclick=()=>submit(false);
+$('#fc-yes').onclick=()=>submit(confNext,true);
+$('#fc-no').onclick=()=>{confHide();$('#f-led').scrollIntoView({block:'center'});$('#f-led button').focus()};
 $('#f-next').onclick=()=>submit(true);
 $('#f-etat').onclick=e=>{const b=e.target.closest('button');if(b)setEtat(b.dataset.v)};
-$('#f-led').onclick=e=>{const b=e.target.closest('button');if(b)setLed(led===b.dataset.v?'':b.dataset.v)};
+$('#f-led').onclick=e=>{const b=e.target.closest('button');if(b){setLed(led===b.dataset.v?'':b.dataset.v);if(led)confHide()}};
 $('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const c=$('#chips').codes[+b.dataset.i];if(b.dataset.t==='ref')F('ref').value=c.toUpperCase();else F('sn').value=c.toUpperCase().replace(/^S\/?N[:\s]*/,'');dupCheck()};
 F('sn').oninput=dupCheck;F('rep').onchange=adoptRep;
 F('del').onclick=async()=>{if(!cur)return;if(!delArm){delArm=true;F('del').textContent='Confirmer la suppression';return}
