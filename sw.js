@@ -1,5 +1,7 @@
-// Cache hors ligne de l'appli de relevé UAP. Changer V à chaque mise à jour des fichiers.
-const V = 'releve-uap-v6';
+// Cache hors ligne de l'appli de relevé UAP.
+// La page (index.html) est prise sur le réseau quand il y en a, sinon dans le cache.
+// Les librairies et icônes viennent du cache. Changer V à chaque mise à jour.
+const V = 'releve-uap-v7';
 const FILES = [
   './', './index.html', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png',
@@ -7,17 +9,31 @@ const FILES = [
   './lib/jspdf.umd.min.js', './lib/jspdf.plugin.autotable.min.js', './lib/jszip.min.js'
 ];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(V)
+    .then(c => c.addAll(FILES.map(u => new Request(u, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
     .then(keys => Promise.all(keys.filter(k => k !== V).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
+function fromNetwork(req) {
+  return new Promise((ok, ko) => {
+    const t = setTimeout(() => ko(new Error('timeout')), 4000);
+    fetch(req, { cache: 'no-store' }).then(r => { clearTimeout(t); r.ok ? ok(r) : ko(new Error('http')); }, err => { clearTimeout(t); ko(err); });
+  });
+}
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(
-    caches.match(e.request, { ignoreSearch: true }).then(hit => hit || fetch(e.request).catch(() =>
-      e.request.mode === 'navigate' ? caches.match('./index.html') : Response.error()))
-  );
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== location.origin) return;
+  if (req.mode === 'navigate' || url.pathname.endsWith('/index.html')) {
+    e.respondWith(fromNetwork(req)
+      .then(r => { const copy = r.clone(); caches.open(V).then(c => c.put('./index.html', copy)); return r; })
+      .catch(() => caches.match('./index.html')));
+    return;
+  }
+  e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req)));
 });

@@ -176,6 +176,7 @@ button:disabled{opacity:.45;cursor:default}
   <p class="mute" style="margin:0 0 8px">L'export global regroupe tout dans un seul ZIP : tableau Excel, rapport PDF, toutes les photos nommées par repère et la sauvegarde complète. Une fois le ZIP vérifié, tu peux vider le serveur.</p>
   <div class="g2"><button id="b-zip" class="sec">Export global (ZIP)</button><button id="b-purge" style="color:var(--red);border-color:var(--red)">Fin de chantier : vider le serveur</button></div>
   <p id="g-msg" class="mute" role="status"></p>
+  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 7 (voyants)</p>
  </details>
 </section>
 
@@ -728,7 +729,11 @@ render();
 })();
 const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
 if(!standalone&&/iPhone|iPad|iPod/.test(navigator.userAgent))$('#inst').textContent="Avant d'aller sur site : touche Partager puis « Sur l'écran d'accueil », et ouvre l'appli depuis son icône. Elle marchera sans réseau et Safari ne videra pas tes relevés.";
-if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
+ const hadCtl=!!navigator.serviceWorker.controller;let reloaded=false;
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadCtl||reloaded)return;reloaded=true;if($('#sheet').hidden)location.reload();else note("Nouvelle version de l'appli prête : elle s'appliquera à la prochaine ouverture.")});
+ navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{})})}).catch(()=>{});
+}
 }
 </script>
 </body>
