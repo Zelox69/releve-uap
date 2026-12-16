@@ -192,7 +192,7 @@ button:disabled{opacity:.45;cursor:default}
   <p class="mute" style="margin:0 0 8px">L'export global regroupe tout dans un seul ZIP : tableau Excel, rapport PDF, toutes les photos nommées par repère et la sauvegarde complète.</p>
   <div class="g2"><button id="b-zip" class="sec">Export global (ZIP)</button><button id="b-purge" hidden style="color:var(--red);border-color:var(--red)">Fin de chantier : vider le serveur</button></div>
   <p id="g-msg" class="mute" role="status"></p>
-  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 2 (codes-barres, sans synchro : tout reste sur ce téléphone)</p>
+  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 4 (lecture du SN imprimé, sans synchro : tout reste sur ce téléphone)</p>
  </details>
 </section>
 
@@ -217,7 +217,7 @@ button:disabled{opacity:.45;cursor:default}
   <label>Modèle<input id="f-mod" list="dl-mod" autocomplete="off" placeholder="ex. CAP L"></label>
   <label>N° de série<input id="f-sn" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
   <p class="warn" id="w-sn"></p>
-  <div class="g2" style="margin:0;grid-template-columns:minmax(0,2fr) minmax(0,1fr)"><label>Réf. article (ID No.)<input id="f-ref" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ex. 7845389-1009"></label><label>Rév.<input id="f-rev" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="03"></label></div>
+  <div class="g2" style="margin:0;grid-template-columns:minmax(0,1fr) minmax(0,1fr)"><label>Réf. (1P)<input id="f-ref" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ex. CS7762450.01"></label><label>Code (S)<input id="f-rev" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ex. D32605D0035"></label></div>
   <fieldset><legend>État</legend><div class="seg" id="f-etat"></div></fieldset>
   <fieldset><legend>Voyant de l'équipement</legend><div class="seg" id="f-led"></div><p class="warn" id="led-hint" style="margin:6px 0 0"></p></fieldset>
   <label>Commentaire<textarea id="f-com" rows="2"></textarea></label>
@@ -295,7 +295,7 @@ function render(){
   .filter(r=>!qq||[r.rep,r.bat,r.niv,r.loc,tenOf(r),r.sn,r.ref,r.mac,r.mod,r.com,ledTxt(r)].join(' ').toLowerCase().replace(/[:\-\s]/g,'').includes(qq));
  $('#rows').innerHTML=rows.map(r=>`<button class="row ${isBad(r)||(ledKo(r)&&!ledOrange(r))?'bad':ledOrange(r)?'or':isDone(r)?'ok':''}" data-id="${esc(r.id)}">
   <span><b>${esc(r.rep||'Sans repère')}</b><br><span class="l">${esc([where(r),tenOf(r)&&tenOf(r)+(tenTodo(r)?' (à valider)':'')].filter(Boolean).join(' · ')||r.mod||'')}${vn(r)}</span></span>
-  <span class="c">${r.sn?'S/N '+esc(r.sn)+'<br>':''}${r.ref?'Réf. '+esc(r.ref)+'<br>':''}<span class="pill ${isBad(r)?'bad':isDone(r)?'':'todo'}">${isDone(r)?esc(ETATS[r.etat]||r.etat):'À relever'}</span>${r.led?` <span class="pill ${ledOrange(r)?'o':ledKo(r)?'bad':''}">Voyant ${esc(ledTxt(r).toLowerCase())}</span>`:''}</span></button>`).join('');
+  <span class="c">${r.sn?'S/N '+esc(r.sn)+'<br>':r.snRap?'<span class="l">Rapport '+esc(r.snRap)+'</span><br>':''}<span class="pill ${isBad(r)?'bad':isDone(r)?'':'todo'}">${isDone(r)?esc(ETATS[r.etat]||r.etat):'À relever'}</span>${r.led?` <span class="pill ${ledOrange(r)?'o':ledKo(r)?'bad':''}">Voyant ${esc(ledTxt(r).toLowerCase())}</span>`:''}</span></button>`).join('');
  $('#empty').hidden=a.length>0;
  $('#dl-rep').innerHTML=a.filter(r=>!isDone(r)&&r.rep).map(r=>`<option value="${esc(r.rep)}">`).join('');
 }
@@ -325,7 +325,8 @@ function dupCheck(){
  const sn=F('sn').value.trim().toUpperCase();
  const ds=sn&&a.find(r=>(r.sn||'').toUpperCase()===sn);
  const rp=F('rep').value.trim().toUpperCase(),fm=snMod(sn),bad=fm&&((/^CAPL/.test(rp)&&fm!=='CAP L')||(/^CAPM/.test(rp)&&fm!=='CAP M'));
- $('#w-sn').textContent=ds?`Ce S/N est déjà relevé sur ${ds.rep||'un autre équipement'}.`:bad?`Ce S/N ressemble à un ${fm}, pas à un ${rp.slice(0,4)} : vérifie l'étiquette ou le repère.`:'';
+ const rap=(cur&&cur.snRap)||'',diff=sn&&rap&&sn!==rap.toUpperCase();
+ $('#w-sn').textContent=ds?`Ce S/N est déjà relevé sur ${ds.rep||'un autre équipement'}.`:diff?`Différent du rapport (${rap}) : vérifie l'étiquette.`:bad?`Ce S/N ressemble à un ${fm}, pas à un ${rp.slice(0,4)} : vérifie l'étiquette ou le repère.`:'';
 }
 function adoptRep(){
  const v=F('rep').value.trim().toLowerCase();if(!v)return;
@@ -405,10 +406,11 @@ function zxRead(Z,cv){
 }
 let zw=null;
 async function zwReady(){if(zw)return zw;const Z=await loadLib('../lib/zxing-wasm-reader.js','ZXingWASM');await Z.prepareZXingModule({overrides:{locateFile:(p,pre)=>p.endsWith('.wasm')?new URL('../lib/zxing_reader.wasm',location.href).href:pre+p},fireImmediately:true});zw=Z;return Z}
+let hits=[];
 async function readCodes(cv){
- const out=new Set();
+ const out=new Set();hits=[];
  try{const Z=await zwReady(),id=cv.getContext('2d').getImageData(0,0,cv.width,cv.height);
-  (await Z.readBarcodes(id,{tryHarder:true,maxNumberOfSymbols:8,formats:['Code128','Code39','Code93','ITF','EAN-13','QRCode','DataMatrix']})).forEach(x=>x.text&&out.add(x.text.trim()))}catch(e){}
+  (await Z.readBarcodes(id,{tryHarder:true,maxNumberOfSymbols:8,formats:['Code128','Code39','Code93','ITF','EAN-13','QRCode','DataMatrix']})).forEach(x=>{if(!x.text)return;out.add(x.text.trim());if(x.position)hits.push({text:x.text.trim(),format:String(x.format||''),p:x.position})})}catch(e){}
  if(out.size)return[...out];
  if('BarcodeDetector'in window){try{(await new BarcodeDetector().detect(cv)).forEach(x=>x.rawValue&&out.add(x.rawValue.trim()))}catch(e){}}
  if(out.size<2){try{const Z=await loadLib('../lib/zxing.min.js','ZXing');zxRead(Z,cv).forEach(t=>out.add(t));
@@ -416,37 +418,133 @@ async function readCodes(cv){
  return[...out].filter(Boolean);
 }
 const parseQR=t=>{const o={};for(const l of String(t).split(/[\r\n]+/)){const m=l.match(/^\s*([A-Z]+)\s*:\s*(.+?)\s*$/i);if(m)o[m[1].toUpperCase()]=m[2]}return o.SERID||o.MATID?{sn:(o.SERID||'').toUpperCase(),ref:(o.MATID||'').toUpperCase(),rev:o.REV||'',mod:o.MATDESC||''}:null};
+/* DataMatrix CommScope (norme MH10.8.2) : 1P = référence, S = code (S) */
+const parseMH=t=>{t=String(t);if(!/^\[\)>/.test(t))return null;const o={};
+ if(/[\x1d\x1e\x04]/.test(t)){for(const f of t.split(/[\x1d\x1e\x04]/)){const m=f.match(/^(1P|1V|10D|18V|4L|S|Q)(.+)$/);if(m&&!o[m[1]])o[m[1]]=m[2].trim()}}
+ else{const m=t.match(/^\[\)>\W*06\W*1P([A-Z0-9.\-\/]+?)S([A-Z0-9]{6,20}?)Q\d/i);if(m){o['1P']=m[1];o.S=m[2]}}
+ return{ref:(o['1P']||'').toUpperCase(),rev:(o.S||'').toUpperCase()}};
 const isRef=c=>/^\d{6,8}-\d{3,5}$/.test(c);
 const isSN=c=>/^[A-Z]{3,7}\d{6,}$/.test(c);
 const snMod=sn=>/^SZCBY/i.test(sn)?'CAP L':/^SZCMA/i.test(sn)?'CAP M':'';
 const classify=codes=>{const o={sn:'',ref:'',rev:'',mod:''};
- for(const c of codes){const q=parseQR(c);if(q){for(const k in q)if(q[k])o[k]=q[k]}}
- const flat=codes.filter(c=>!parseQR(c)&&!/\n/.test(c)).map(c=>c.replace(/^S\/?N[:\s]*/i,'').trim().toUpperCase());
+ for(const c of codes){const q=parseQR(c);if(q){for(const k in q)if(q[k])o[k]=q[k]}const h=parseMH(c);if(h){if(h.ref)o.ref=h.ref;if(h.rev)o.rev=h.rev}}
+ const flat=codes.filter(c=>!parseQR(c)&&!parseMH(c)&&!/\n/.test(c)).map(c=>c.replace(/^S\/?N[:\s]*/i,'').trim().toUpperCase());
  const sn=flat.find(isSN);if(sn&&!o.sn)o.sn=sn;
- for(const v of flat){if(v===o.sn)continue;if(isRef(v)){if(!o.ref)o.ref=v}else if(!o.sn&&/[A-Z]/.test(v)&&/\d/.test(v))o.sn=v}
- if(!o.sn){const v=flat.find(v=>!isRef(v));if(v)o.sn=v}
+ for(const v of flat){if(v===o.sn)continue;
+  if(/^1P./.test(v)){o.ref=v.slice(2);continue}
+  if(/^S[A-Z0-9]{6,}$/.test(v)){o.rev=v.slice(1);continue}
+  if(isRef(v)){if(!o.ref)o.ref=v}else if(!o.sn&&/[A-Z]/.test(v)&&/\d/.test(v))o.sn=v}
  if(!o.mod&&o.sn)o.mod=snMod(o.sn);
  return o};
-const label=c=>{const q=parseQR(c);return q?`QR : ${[q.mod,q.ref&&'Réf. '+q.ref,q.rev&&'rév. '+q.rev,q.sn&&'S/N '+q.sn].filter(Boolean).join(' · ')}`:c};
-async function analyse(file){
+const label=c=>{const h=parseMH(c);if(h)return`DataMatrix : ${[h.ref&&'Réf. (1P) '+h.ref,h.rev&&'(S) '+h.rev].filter(Boolean).join(' · ')||c}`;const q=parseQR(c);return q?`QR : ${[q.mod,q.ref&&'Réf. '+q.ref,q.rev&&'rév. '+q.rev,q.sn&&'S/N '+q.sn].filter(Boolean).join(' · ')}`:c};
+
+/* ---------- lecture du N° de série imprimé en texte (« SN: SZCBY… ») ---------- */
+let tw=null;
+async function tessReady(){
+ if(tw)return tw;
+ const T=await loadLib('../lib/tess/tesseract.min.js','Tesseract'),base=new URL('../lib/tess/',location.href).href;
+ const w=await T.createWorker('eng',1,{workerPath:base+'worker.min.js',corePath:base,langPath:base,gzip:true,cacheMethod:'none',workerBlobURL:false});
+ await w.setParameters({tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:()/.- '});
+ tw=w;return w;
+}
+function snFromText(t){
+ const T=String(t||'').toUpperCase();let v='';
+ let m=T.match(/S\s?N\s?[:;.,]?\s*([A-Z0-9]{9,16})/);if(m)v=m[1];
+ if(!v){m=T.match(/(?:^|[^A-Z0-9])([5S]ZC[A-Z0-9]{8,12})/);if(m)v=m[1]}
+ if(!v)return'';
+ v=v.replace(/^5ZC/,'SZC').replace(/^SZC8Y/,'SZCBY').replace(/^SZCM4G/,'SZCMAG');
+ const p=v.match(/^(SZCBY|SZCMAG|[A-Z]{3,7}?)([0-9OQDILSBZG]{6,})$/);
+ if(p)v=p[1]+p[2].replace(/[OQD]/g,'0').replace(/[IL]/g,'1').replace(/S/g,'5').replace(/B/g,'8').replace(/Z/g,'2').replace(/G/g,'6');
+ return isSN(v)?v:'';
+}
+function upright(cv,ang){
+ const c=Math.cos(-ang),s=Math.sin(-ang),w=cv.width,h=cv.height,W=Math.round(Math.abs(w*c)+Math.abs(h*s)),H=Math.round(Math.abs(w*s)+Math.abs(h*c));
+ const r=document.createElement('canvas');r.width=W;r.height=H;const x=r.getContext('2d');x.translate(W/2,H/2);x.rotate(-ang);x.drawImage(cv,-w/2,-h/2);
+ return{cv:r,map:p=>({x:(p.x-w/2)*c-(p.y-h/2)*s+W/2,y:(p.x-w/2)*s+(p.y-h/2)*c+H/2})};
+}
+function cropGray(cv,x0,y0,x1,y1,outW){
+ x0=Math.max(0,Math.round(x0));y0=Math.max(0,Math.round(y0));x1=Math.min(cv.width,Math.round(x1));y1=Math.min(cv.height,Math.round(y1));
+ if(x1-x0<20||y1-y0<8)return null;
+ const k=outW/(x1-x0),W=Math.round((x1-x0)*k),H=Math.round((y1-y0)*k),r=document.createElement('canvas');r.width=W;r.height=H;
+ const x=r.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(cv,x0,y0,x1-x0,y1-y0,0,0,W,H);
+ const a=x.getImageData(0,0,W,H).data,g=new Float32Array(W*H);for(let i=0,j=0;j<g.length;i+=4,j++)g[j]=(a[i]*77+a[i+1]*150+a[i+2]*29)/256;
+ return{W,H,g};
+}
+/* fond aplati : chaque pixel divisé par la moyenne locale (étiquette grise ou murs blancs → blanc, texte → noir) */
+function flatten(c,rad){
+ const{W,H,g}=c,I=new Float64Array((W+1)*(H+1));
+ for(let y=0;y<H;y++){let s=0;for(let x=0;x<W;x++){s+=g[y*W+x];I[(y+1)*(W+1)+x+1]=I[y*(W+1)+x+1]+s}}
+ const v=new Uint8ClampedArray(W*H);
+ for(let y=0;y<H;y++){const ya=Math.max(0,y-rad),yb=Math.min(H,y+rad+1);for(let x=0;x<W;x++){const xa=Math.max(0,x-rad),xb=Math.min(W,x+rad+1);
+  const m=(I[yb*(W+1)+xb]-I[ya*(W+1)+xb]-I[yb*(W+1)+xa]+I[ya*(W+1)+xa])/((yb-ya)*(xb-xa));v[y*W+x]=g[y*W+x]/Math.max(m,1)*230}}
+ return v;
+}
+function toCanvas(v,W,y0,y1,k){
+ const h=y1-y0,c=document.createElement('canvas');c.width=W;c.height=h;const x=c.getContext('2d'),d=x.createImageData(W,h);
+ for(let i=0;i<W*h;i++){const g=v[y0*W+i];d.data[i*4]=d.data[i*4+1]=d.data[i*4+2]=g;d.data[i*4+3]=255}
+ x.putImageData(d,0,0);if(!k||k===1)return c;
+ const o=document.createElement('canvas');o.width=Math.round(W*k);o.height=Math.round(h*k);const z=o.getContext('2d');z.imageSmoothingQuality='high';z.drawImage(c,0,0,o.width,o.height);return o;
+}
+function lineBands(v,W,H){
+ const on=[];for(let y=0;y<H;y++){let n=0;for(let x=0;x<W;x++)if(v[y*W+x]<128)n++;on.push(n/W>.02)}
+ const out=[];for(let y=0;y<H;){if(on[y]){const s=y;while(y<H&&on[y])y++;if(y-s>=H*.02){const p=Math.round((y-s)*.3);out.push([Math.max(0,s-p),Math.min(H,y+p)])}}y++}
+ return out;
+}
+async function ocr(cv,psm){const w=await tessReady();await w.setParameters({tessedit_pageseg_mode:String(psm)});const{data}=await w.recognize(cv);return data.text||''}
+async function snInRegion(c){
+ const{W,H}=c,v=flatten(c,Math.max(12,Math.round(W/40)));
+ for(const[y0,y1]of lineBands(v,W,H)){
+  const band=toCanvas(v,W,y0,y1),sn=snFromText(await ocr(band,7));
+  if(!sn)continue;
+  /* deuxième et troisième lecture de la même ligne pour éviter les confusions 6 / 8 / 0 */
+  const v2=flatten({W,H,g:c.g},Math.max(12,Math.round(W/60))),r2=snFromText(await ocr(toCanvas(v2,W,y0,y1),7)),r3=snFromText(await ocr(toCanvas(v,W,y0,y1,.75),7));
+  const votes=[sn,r2,r3].filter(Boolean),best=votes.sort((a,b)=>votes.filter(x=>x===b).length-votes.filter(x=>x===a).length)[0];
+  return{sn:best,sure:votes.length===3&&votes.every(x=>x===best),img:band.toDataURL('image/jpeg',.75)};
+ }
+ return null;
+}
+async function readSN(cv,hs){
+ const lin=hs.filter(h=>!/matrix|qr/i.test(h.format)),sh=lin.find(h=>/^S[A-Z0-9]{6,}$/i.test(h.text))||lin[0],dm=hs.find(h=>/matrix/i.test(h.format));
+ for(const a of[sh,dm].filter(Boolean)){
+  const P=a.p,ang=Math.atan2(P.topRight.y-P.topLeft.y,P.topRight.x-P.topLeft.x),u=upright(cv,ang);
+  const q=[P.topLeft,P.topRight,P.bottomRight,P.bottomLeft].map(u.map),xs=q.map(p=>p.x),ys=q.map(p=>p.y);
+  const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),w=x1-x0;
+  const box=a===dm?(s=>[x0-3.8*s,y0,x0,y1+1.3*s])(Math.max(w,y1-y0)):[x0-.12*w,(y0+y1)/2-.05*w,x1+.05*w,y1+.35*w];
+  const c=cropGray(u.cv,...box,1400);if(!c)continue;
+  const r=await snInRegion(c);if(r)return r;
+ }
+ for(const ang of[0,Math.PI/2,-Math.PI/2]){const u=ang?upright(cv,ang).cv:cv,c=cropGray(u,0,0,u.width,u.height,Math.min(1800,u.width));if(!c)continue;const v=flatten(c,Math.max(12,Math.round(c.W/40))),sn=snFromText(await ocr(toCanvas(v,c.W,0,c.H),11));if(sn)return{sn,sure:false,img:''}}
+ return{sn:'',img:''};
+}
+async function analyse(file,withText=true){
  const u=URL.createObjectURL(file);
  try{
   const img=await loadImg(u);
   const sm=scaled(img,1100),blob=await new Promise(r=>sm.toBlob(r,'image/jpeg',.72));
   await new Promise(r=>setTimeout(r,30));
-  let codes=await readCodes(scaled(img,1600));
-  if(!codes.length&&Math.max(img.naturalWidth,img.naturalHeight)>1800)codes=await readCodes(scaled(img,2600));
-  return{blob,codes};
+  let cv=scaled(img,1600),codes=await readCodes(cv);
+  if(!codes.length&&Math.max(img.naturalWidth,img.naturalHeight)>1800){cv=scaled(img,2600);codes=await readCodes(cv)}
+  let txt={sn:'',img:''};const o=classify(codes);
+  if(withText&&!isSN(o.sn)){
+   try{if(withText!=='quiet')$('#scanmsg').textContent='Lecture du N° de série imprimé…';
+    const big=Math.max(img.naturalWidth,img.naturalHeight)>2200?scaled(img,2600):cv,k=big.width/cv.width;
+    txt=await readSN(big,hits.map(h=>({...h,p:Object.fromEntries(Object.entries(h.p).map(([n,p])=>[n,{x:p.x*k,y:p.y*k}]))})));
+   }catch(e){txt={sn:'',img:'',err:1}}
+  }
+  return{blob,codes,txt};
  }finally{URL.revokeObjectURL(u)}
 }
 async function onPhoto(file){
  $('#scanmsg').textContent='Lecture des codes-barres…';$('#chips').innerHTML='';
  try{
-  const{blob,codes}=await analyse(file);
+  const{blob,codes,txt}=await analyse(file);
   curBlob=blob;if(curUrl)URL.revokeObjectURL(curUrl);curUrl=URL.createObjectURL(blob);F('img').src=curUrl;F('img').hidden=false;
-  const o=classify(codes);for(const k of['sn','ref','rev'])if(o[k])F(k).value=o[k];if(o.mod&&!F('mod').value)F('mod').value=o.mod;
-  $('#scanmsg').textContent=codes.length?(o.sn&&isSN(o.sn)?`N° de série lu : ${o.sn}. `:'')+`${codes.length} code${codes.length>1?'s':''}-barre${codes.length>1?'s':''} lu${codes.length>1?'s':''} : vérifie, et touche S/N ou Réf. pour corriger.`:"Aucun code lu. Rapproche-toi de l'étiquette, bien à plat et éclairée, ou tape les numéros.";
-  $('#chips').innerHTML=codes.map((c,i)=>parseQR(c)?`<div class="chip"><code>${esc(label(c))}</code></div>`:`<div class="chip"><code>${esc(c)}${isSN(c.toUpperCase())?' <b>(S/N)</b>':''}</code><button type="button" data-i="${i}" data-t="sn">S/N</button><button type="button" data-i="${i}" data-t="ref">Réf.</button></div>`).join('');
+  const o=classify(codes);if(!isSN(o.sn)&&txt.sn){o.sn=txt.sn;o.mod=o.mod||snMod(txt.sn)}
+  for(const k of['sn','ref','rev'])if(o[k])F(k).value=o[k];if(o.mod&&!F('mod').value)F('mod').value=o.mod;
+  const n=codes.length,lu=`${n} code${n>1?'s':''} lu${n>1?'s':''}`;
+  $('#scanmsg').textContent=o.sn&&isSN(o.sn)?(txt.sn===o.sn&&!txt.sure?`À VÉRIFIER : N° de série lu ${o.sn}, mais la lecture hésite sur un chiffre. Compare avec l'étiquette ci-dessous.`:`N° de série lu : ${o.sn}${txt.sn===o.sn?' (texte de l\'étiquette)':''}. Compare avec la ligne SN.`)+(n?` ${lu}.`:''):
+   (n?`${lu}, mais le N° de série (ligne « SN: ») n'a pas pu être lu : tape-le, ou touche le champ puis « Scanner le texte ».`:"Aucun code lu. Rapproche-toi de l'étiquette, bien à plat et éclairée, ou tape les numéros.")+(txt.err?' (lecture du texte indisponible)':'');
+  $('#chips').innerHTML=(txt.img?`<div class="chip" style="display:block"><img src="${txt.img}" alt="Ligne SN lue sur l'étiquette" style="width:100%;border-radius:6px;display:block"><code>Texte lu : SN ${esc(txt.sn)}${txt.sure?'':' <b style="color:var(--red)">(à vérifier)</b>'}</code></div>`:'')+codes.map((c,i)=>parseQR(c)||parseMH(c)?`<div class="chip"><code>${esc(label(c))}</code></div>`:`<div class="chip"><code>${esc(c)}${isSN(c.toUpperCase())?' <b>(S/N)</b>':''}</code><button type="button" data-i="${i}" data-t="sn">S/N</button><button type="button" data-i="${i}" data-t="ref">Réf.</button></div>`).join('');
   $('#chips').codes=codes;dupCheck();
  }catch(e){$('#scanmsg').textContent='Photo illisible, réessaie.'}
 }
@@ -457,7 +555,7 @@ async function importPhotos(files){
  for(const f of files){
   i++;note(`Lecture des photos… ${i} / ${files.length}`);
   try{
-   const{blob,codes}=await analyse(f),{sn,ref,rev,mod}=classify(codes),a=all();
+   const{blob,codes,txt}=await analyse(f,'quiet'),o=classify(codes);if(!isSN(o.sn)&&txt.sn){o.sn=txt.sn;o.mod=o.mod||snMod(txt.sn)}const{sn,ref,rev,mod}=o,a=all();
    if(sn&&a.some(r=>(r.sn||'').toUpperCase()===sn)){dup++;continue}
    const r={id:'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),rep:'',bat:'',niv:'',loc:'',mod,sn,ref,rev,com:codes.length?'':'Aucun code lu sur la photo',etat:codes.length?'ok':'',at:f.lastModified||Date.now(),maj:Date.now(),by:cfg.by||'',ph:1,phv:Date.now()};
    await putPh(r.id,blob);await putRec(r);markDirty(r.id,[r.id]);items.set(r.id,r);if(codes.length)lus++;add++;render();
@@ -481,8 +579,8 @@ $('#r-share').onclick=async()=>{if(!ready)return;try{await navigator.share({file
 
 const fname=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return`Releve_CAPL${cfg.site?'_'+cfg.site.replace(/[^\w-]+/g,'_'):''}_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`};
 const fdate=t=>t?new Date(t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'';
-const COLS=['N°','Repère','Site / bâtiment','Niveau','Emplacement','Modèle','N° de série','Réf. article (ID No.)','État','Voyant','TEN · port','Commentaire','Date du relevé','Relevé par',"Photos d'ensemble"];
-const line=(r,i)=>[i+1,r.rep||'',r.bat||'',r.niv||'',r.loc||'',r.mod||'',r.sn||'',(r.ref||r.mac||'')+(r.rev?' rév. '+r.rev:''),isDone(r)?ETATS[r.etat]||r.etat:'À relever',ledTxt(r)||'Non vérifié',tenOf(r),r.com||'',fdate(isDone(r)&&r.at),r.by||'',(r.vu||[]).length];
+const COLS=['N°','Repère','Site / bâtiment','Niveau','Emplacement','Modèle','N° de série','S/N du rapport','Réf. (1P)','Code (S)','État','Voyant','TEN · port','Commentaire','Date du relevé','Relevé par',"Photos d'ensemble"];
+const line=(r,i)=>[i+1,r.rep||'',r.bat||'',r.niv||'',r.loc||'',r.mod||'',r.sn||'',r.snRap?(r.snRap+(r.sn&&r.sn.toUpperCase()!==r.snRap.toUpperCase()?' (différent)':'')):'',r.ref||r.mac||'',r.rev||'',isDone(r)?ETATS[r.etat]||r.etat:'À relever',ledTxt(r)||'Non vérifié',tenOf(r),r.com||'',fdate(isDone(r)&&r.at),r.by||'',(r.vu||[]).length];
 function tens(a){const m={};for(const r of a){const k=tenKey(r)||'TEN non défini';m[k]=m[k]||{t:0,d:0,b:0};m[k].t++;if(isDone(r))m[k].d++;if(isBad(r)||ledKo(r))m[k].b++}return Object.entries(m).sort((x,y)=>coll.compare(x[0],y[0]))}
 function stats(a){const by={};for(const r of a){const k=r.bat||'Sans site';by[k]=by[k]||{t:0,d:0,b:0};by[k].t++;if(isDone(r))by[k].d++;if(isBad(r))by[k].b++}return by}
 async function xls(){
@@ -493,7 +591,7 @@ async function xlsBlob(){
  {
   const X=await loadLib('../lib/xlsx.full.min.js','XLSX');
   const a=sorted(),wb=X.utils.book_new();
-  const ws=X.utils.aoa_to_sheet([COLS,...a.map(line)]);ws['!cols']=[5,14,22,8,40,10,18,22,16,12,22,40,16,14,10].map(w=>({wch:w}));ws['!autofilter']={ref:ws['!ref']};
+  const ws=X.utils.aoa_to_sheet([COLS,...a.map(line)]);ws['!cols']=[5,14,22,8,40,10,18,22,16,16,16,12,22,40,16,14,10].map(w=>({wch:w}));ws['!autofilter']={ref:ws['!ref']};
   X.utils.book_append_sheet(wb,ws,'Relevé');
   const by=stats(a),done=a.filter(isDone).length;
   const syn=[['Relevé des CAPL / CAPM / TEN'+(cfg.site?' — '+cfg.site:'')],['Client',cfg.client||''],['Date',new Date().toLocaleDateString('fr-FR')],['Prévues',Math.max(+cfg.objectif||0,a.length)],['Relevées',done],[],['État','Nombre'],...Object.entries(ETATS).map(([k,v])=>[v,a.filter(r=>r.etat===k).length]),['À relever',a.filter(r=>!isDone(r)).length],[],['Voyant','Nombre'],...Object.entries(LED).map(([k,v])=>[v,a.filter(r=>r.led===k).length]),['Non vérifié',a.filter(r=>!r.led).length],[],['TEN','Local technique','Équipements','Relevés'],...tens(a).map(([k,v])=>[k,tenLoc(k),v.t,v.d]),[],['Site / bâtiment','Équipements','Relevés','Anomalies'],...Object.entries(by).sort((x,y)=>coll.compare(x[0],y[0])).map(([k,v])=>[k,v.t,v.d,v.b])];
@@ -544,8 +642,8 @@ async function pdfBlob(withPh){
    didParseCell:c=>{if(c.section==='body'&&c.column.index===3&&+c.cell.raw>0){c.cell.styles.textColor=R;c.cell.styles.fontStyle='bold';c.cell.styles.fillColor=RL}}});
   doc.autoTable({startY:doc.lastAutoTable.finalY+4,head:[['TEN','Équip.','Relevés','À signaler']],body:tens(a).map(([k,v])=>[k,v.t,v.d,v.b]),theme:'grid',headStyles:{fillColor:B},styles:{fontSize:9},margin:{left:104},tableWidth:92,
    didParseCell:c=>{if(c.section==='body'&&c.column.index===3&&+c.cell.raw>0){c.cell.styles.textColor=R;c.cell.styles.fontStyle='bold';c.cell.styles.fillColor=RL}}});
-  doc.autoTable({startY:Math.max(y1,doc.lastAutoTable.finalY)+10,head:[['N°','Repère','Site','Niv.','Emplacement','TEN · port','N° de série','Réf. article','État','Voyant']],
-   body:a.map((r,i)=>{const l=line(r,i);return[l[0],l[1],l[2],l[3],l[4],tenOf(r)+(tenTodo(r)?' (à valider)':''),l[6],l[7],l[8],l[9]]}),theme:'striped',headStyles:{fillColor:B},styles:{fontSize:7.5,cellPadding:1.4},columnStyles:{0:{cellWidth:8},6:{font:'courier'},7:{font:'courier'}},
+  doc.autoTable({startY:Math.max(y1,doc.lastAutoTable.finalY)+10,head:[['N°','Repère','Site','Niv.','Emplacement','TEN · port','N° de série','Réf. (1P)','État','Voyant']],
+   body:a.map((r,i)=>{const l=line(r,i);return[l[0],l[1],l[2],l[3],l[4],tenOf(r)+(tenTodo(r)?' (à valider)':''),l[6],l[8],l[10],l[11]]}),theme:'striped',headStyles:{fillColor:B},styles:{fontSize:7.5,cellPadding:1.4},columnStyles:{0:{cellWidth:8},6:{font:'courier'},7:{font:'courier'}},
    didParseCell:c=>{if(c.section!=='body')return;const r=a[c.row.index];if(!issue(r))return;c.cell.styles.fillColor=RL;
     if(orangeOnly(r))c.cell.styles.fillColor=OL;
     if((c.column.index===8&&isBad(r))||(c.column.index===9&&ledKo(r))||c.column.index===1){c.cell.styles.textColor=(c.column.index===9&&ledOrange(r))||(c.column.index===1&&orangeOnly(r))?O:R;c.cell.styles.fontStyle='bold'}},margin:{left:14,right:14}});
@@ -563,7 +661,7 @@ async function pdfBlob(withPh){
      doc.setTextColor(20);doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.text(r.rep||'Sans repère',14,y);
      const flag=[isBad(r)?ETATS[r.etat]:'',ledKo(r)?'Voyant '+ledTxt(r).toLowerCase():''].filter(Boolean).join(' · ');
      if(flag){if(isBad(r)||!ledOrange(r))doc.setTextColor(228,0,43);else doc.setTextColor(214,110,0);doc.setFontSize(9.5);doc.text(flag,196,y,{align:'right'})}
-     doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(90);doc.text([where(r),tenOf(r),r.sn?'S/N '+r.sn:'',r.ref?'Réf. '+r.ref+(r.rev?' rév. '+r.rev:''):'',r.led&&!ledKo(r)?'Voyant '+ledTxt(r).toLowerCase():''].filter(Boolean).join('     '),14,y+4.5,{maxWidth:182});
+     doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(90);doc.text([where(r),tenOf(r),r.sn?'S/N '+r.sn:'',r.ref?'Réf. '+r.ref:'',r.rev?'(S) '+r.rev:'',r.led&&!ledKo(r)?'Voyant '+ledTxt(r).toLowerCase():''].filter(Boolean).join('     '),14,y+4.5,{maxWidth:182});
      const cells=[...(r.ph?[[r.id,'Étiquette']]:[]),...(r.vu||[]).map(k=>[k,"Vue d'ensemble"])];
      for(let j=0;j<cells.length&&j<4;j++){
       const x=14+j*(cw+gx),yy=y+7;

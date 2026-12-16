@@ -1,12 +1,14 @@
 // Cache hors ligne de l'appli de relevé CAPL / CAPM.
 // La page (index.html) est prise sur le réseau quand il y en a, sinon dans le cache.
 // Les librairies et icônes viennent du cache. Changer V à chaque mise à jour.
-const V = 'releve-capl-v2';
+const V = 'releve-capl-v4';
 const FILES = [
   './', './index.html', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png',
   '../lib/zxing.min.js', '../lib/xlsx.full.min.js',
-  '../lib/jspdf.umd.min.js', '../lib/jspdf.plugin.autotable.min.js', '../lib/jszip.min.js', '../lib/zxing-wasm-reader.js', '../lib/zxing_reader.wasm'
+  '../lib/jspdf.umd.min.js', '../lib/jspdf.plugin.autotable.min.js', '../lib/jszip.min.js', '../lib/zxing-wasm-reader.js', '../lib/zxing_reader.wasm',
+  '../lib/tess/tesseract.min.js', '../lib/tess/worker.min.js', '../lib/tess/eng.traineddata.gz',
+  '../lib/tess/tesseract-core-lstm.wasm.js', '../lib/tess/tesseract-core-simd-lstm.wasm.js', '../lib/tess/tesseract-core-relaxedsimd-lstm.wasm.js'
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V)
