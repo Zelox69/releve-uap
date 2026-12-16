@@ -192,7 +192,7 @@ button:disabled{opacity:.45;cursor:default}
   <p class="mute" style="margin:0 0 8px">L'export global regroupe tout dans un seul ZIP : tableau Excel, rapport PDF, toutes les photos nommées par repère et la sauvegarde complète.</p>
   <div class="g2"><button id="b-zip" class="sec">Export global (ZIP)</button><button id="b-purge" hidden style="color:var(--red);border-color:var(--red)">Fin de chantier : vider le serveur</button></div>
   <p id="g-msg" class="mute" role="status"></p>
-  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 1 (sans synchro : tout reste sur ce téléphone)</p>
+  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 2 (codes-barres, sans synchro : tout reste sur ce téléphone)</p>
  </details>
 </section>
 
@@ -324,7 +324,8 @@ function dupCheck(){
  const id=cur&&cur.id,a=all().filter(r=>r.id!==id);
  const sn=F('sn').value.trim().toUpperCase();
  const ds=sn&&a.find(r=>(r.sn||'').toUpperCase()===sn);
- $('#w-sn').textContent=ds?`Ce S/N est déjà relevé sur ${ds.rep||'un autre équipement'}.`:'';
+ const rp=F('rep').value.trim().toUpperCase(),fm=snMod(sn),bad=fm&&((/^CAPL/.test(rp)&&fm!=='CAP L')||(/^CAPM/.test(rp)&&fm!=='CAP M'));
+ $('#w-sn').textContent=ds?`Ce S/N est déjà relevé sur ${ds.rep||'un autre équipement'}.`:bad?`Ce S/N ressemble à un ${fm}, pas à un ${rp.slice(0,4)} : vérifie l'étiquette ou le repère.`:'';
 }
 function adoptRep(){
  const v=F('rep').value.trim().toLowerCase();if(!v)return;
@@ -396,7 +397,7 @@ function zxRead(Z,cv){
  const w=cv.width,h=cv.height,d=cv.getContext('2d').getImageData(0,0,w,h).data,lum=new Uint8ClampedArray(w*h);
  for(let i=0,j=0;i<lum.length;i++,j+=4)lum[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;
  const hints=new Map();hints.set(Z.DecodeHintType.TRY_HARDER,true);
- hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.CODE_39,Z.BarcodeFormat.QR_CODE,Z.BarcodeFormat.DATA_MATRIX,Z.BarcodeFormat.EAN_13]);
+ hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.CODE_39,Z.BarcodeFormat.CODE_93,Z.BarcodeFormat.ITF,Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.QR_CODE,Z.BarcodeFormat.DATA_MATRIX]);
  const rd=new Z.MultiFormatReader();rd.setHints(hints);const res=new Set();
  const band=(y0,bh)=>{try{const s=new Z.RGBLuminanceSource(lum.slice(y0*w,(y0+bh)*w),w,bh);res.add(rd.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(s))).getText().trim())}catch(e){}finally{rd.reset()}};
  band(0,h);for(const n of[3,5]){const bh=Math.floor(h*2/(n+1));for(let i=0;i<n;i++){const y=Math.floor(i*bh/2);band(y,Math.min(bh,h-y))}}
@@ -407,7 +408,7 @@ async function zwReady(){if(zw)return zw;const Z=await loadLib('../lib/zxing-was
 async function readCodes(cv){
  const out=new Set();
  try{const Z=await zwReady(),id=cv.getContext('2d').getImageData(0,0,cv.width,cv.height);
-  (await Z.readBarcodes(id,{tryHarder:true,maxNumberOfSymbols:8,formats:['QRCode','Code128','Code39','DataMatrix','EAN-13']})).forEach(x=>x.text&&out.add(x.text.trim()))}catch(e){}
+  (await Z.readBarcodes(id,{tryHarder:true,maxNumberOfSymbols:8,formats:['Code128','Code39','Code93','ITF','EAN-13','QRCode','DataMatrix']})).forEach(x=>x.text&&out.add(x.text.trim()))}catch(e){}
  if(out.size)return[...out];
  if('BarcodeDetector'in window){try{(await new BarcodeDetector().detect(cv)).forEach(x=>x.rawValue&&out.add(x.rawValue.trim()))}catch(e){}}
  if(out.size<2){try{const Z=await loadLib('../lib/zxing.min.js','ZXing');zxRead(Z,cv).forEach(t=>out.add(t));
@@ -416,9 +417,15 @@ async function readCodes(cv){
 }
 const parseQR=t=>{const o={};for(const l of String(t).split(/[\r\n]+/)){const m=l.match(/^\s*([A-Z]+)\s*:\s*(.+?)\s*$/i);if(m)o[m[1].toUpperCase()]=m[2]}return o.SERID||o.MATID?{sn:(o.SERID||'').toUpperCase(),ref:(o.MATID||'').toUpperCase(),rev:o.REV||'',mod:o.MATDESC||''}:null};
 const isRef=c=>/^\d{6,8}-\d{3,5}$/.test(c);
+const isSN=c=>/^[A-Z]{3,7}\d{6,}$/.test(c);
+const snMod=sn=>/^SZCBY/i.test(sn)?'CAP L':/^SZCMA/i.test(sn)?'CAP M':'';
 const classify=codes=>{const o={sn:'',ref:'',rev:'',mod:''};
  for(const c of codes){const q=parseQR(c);if(q){for(const k in q)if(q[k])o[k]=q[k]}}
- for(const c of codes){if(parseQR(c)||/\n/.test(c))continue;const v=c.replace(/^S\/?N[:\s]*/i,'').toUpperCase();if(isRef(v)){if(!o.ref)o.ref=v}else if(!o.sn)o.sn=v}
+ const flat=codes.filter(c=>!parseQR(c)&&!/\n/.test(c)).map(c=>c.replace(/^S\/?N[:\s]*/i,'').trim().toUpperCase());
+ const sn=flat.find(isSN);if(sn&&!o.sn)o.sn=sn;
+ for(const v of flat){if(v===o.sn)continue;if(isRef(v)){if(!o.ref)o.ref=v}else if(!o.sn&&/[A-Z]/.test(v)&&/\d/.test(v))o.sn=v}
+ if(!o.sn){const v=flat.find(v=>!isRef(v));if(v)o.sn=v}
+ if(!o.mod&&o.sn)o.mod=snMod(o.sn);
  return o};
 const label=c=>{const q=parseQR(c);return q?`QR : ${[q.mod,q.ref&&'Réf. '+q.ref,q.rev&&'rév. '+q.rev,q.sn&&'S/N '+q.sn].filter(Boolean).join(' · ')}`:c};
 async function analyse(file){
@@ -437,9 +444,9 @@ async function onPhoto(file){
  try{
   const{blob,codes}=await analyse(file);
   curBlob=blob;if(curUrl)URL.revokeObjectURL(curUrl);curUrl=URL.createObjectURL(blob);F('img').src=curUrl;F('img').hidden=false;
-  const o=classify(codes);for(const k of['sn','ref','rev'])if(o[k])F(k).value=o[k];if(o.mod&&!/F-DC/i.test(F('mod').value))F('mod').value=o.mod;
-  $('#scanmsg').textContent=codes.length?`${codes.length} code${codes.length>1?'s':''} lu${codes.length>1?'s':''} : vérifie, et touche S/N ou Réf. pour corriger.`:"Aucun code lu. Rapproche-toi de l'étiquette, bien à plat et éclairée, ou tape les numéros.";
-  $('#chips').innerHTML=codes.map((c,i)=>parseQR(c)?`<div class="chip"><code>${esc(label(c))}</code></div>`:`<div class="chip"><code>${esc(c)}</code><button type="button" data-i="${i}" data-t="sn">S/N</button><button type="button" data-i="${i}" data-t="ref">Réf.</button></div>`).join('');
+  const o=classify(codes);for(const k of['sn','ref','rev'])if(o[k])F(k).value=o[k];if(o.mod&&!F('mod').value)F('mod').value=o.mod;
+  $('#scanmsg').textContent=codes.length?(o.sn&&isSN(o.sn)?`N° de série lu : ${o.sn}. `:'')+`${codes.length} code${codes.length>1?'s':''}-barre${codes.length>1?'s':''} lu${codes.length>1?'s':''} : vérifie, et touche S/N ou Réf. pour corriger.`:"Aucun code lu. Rapproche-toi de l'étiquette, bien à plat et éclairée, ou tape les numéros.";
+  $('#chips').innerHTML=codes.map((c,i)=>parseQR(c)?`<div class="chip"><code>${esc(label(c))}</code></div>`:`<div class="chip"><code>${esc(c)}${isSN(c.toUpperCase())?' <b>(S/N)</b>':''}</code><button type="button" data-i="${i}" data-t="sn">S/N</button><button type="button" data-i="${i}" data-t="ref">Réf.</button></div>`).join('');
   $('#chips').codes=codes;dupCheck();
  }catch(e){$('#scanmsg').textContent='Photo illisible, réessaie.'}
 }
