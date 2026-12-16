@@ -139,7 +139,7 @@ button:disabled{opacity:.45;cursor:default}
   <button data-f="novue" aria-pressed="false">Sans vue d'ensemble</button>
    </div>
  <div id="rows"></div>
- <div id="empty" hidden>Aucun équipement pour l'instant. Charge la liste du site dans les réglages en bas de page (« Restaurer une sauvegarde » avec le fichier de liste), ou scanne une première étiquette.</div>
+ <div id="empty" hidden>Aucun équipement pour l'instant. Pour charger la liste du chantier : en bas de page, ouvre « Réglages », entre le code d'équipe et touche « Activer la synchro » (il faut du réseau).</div>
 </section>
 
 <section id="exp" class="wrap">
@@ -170,10 +170,10 @@ button:disabled{opacity:.45;cursor:default}
    <textarea id="c-imp" rows="5" placeholder="CAPL-A1	Bâtiment A	RDC	Local technique"></textarea>
   </label>
   <p><button id="c-go" class="sec">Ajouter à la liste</button> <span id="c-msg" class="mute"></span></p>
-  <div hidden>
-  <p class="sub">Synchronisation entre appareils</p>
-  <p class="mute" style="margin:0 0 8px">Avec le même code d'équipe, tous les téléphones et l'ordinateur partagent les mêmes antennes et photos. Sans réseau, tout reste enregistré ici et part dès que le réseau revient.</p>
-  <div class="g2"><label>Code d'équipe<input id="c-code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Code d'équipe"></label></div>
+  <div>
+  <p class="sub">Synchronisation et liste du chantier</p>
+  <p class="mute" style="margin:0 0 8px">Entre le code d'équipe (le même que pour le relevé UAP) : la liste du chantier se charge, et tous les téléphones et l'ordinateur partagent les mêmes relevés et photos. Sans réseau, tout reste enregistré ici et part dès que le réseau revient.</p>
+  <div class="g2"><label>Code d'équipe<input id="c-code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Code d'équipe (le même que les UAP)"></label></div>
   <div class="g2"><button id="c-sync" class="sec">Activer la synchro</button><button id="c-now">Synchroniser maintenant</button></div>
   <p id="y-msg" class="mute"></p>
   <div id="quota" hidden>
@@ -189,10 +189,10 @@ button:disabled{opacity:.45;cursor:default}
   <input id="restf" type="file" accept=".json,application/json" hidden>
   <p id="s-msg" class="mute"></p>
   <p class="sub">Fin de chantier</p>
-  <p class="mute" style="margin:0 0 8px">L'export global regroupe tout dans un seul ZIP : tableau Excel, rapport PDF, toutes les photos nommées par repère et la sauvegarde complète.</p>
-  <div class="g2"><button id="b-zip" class="sec">Export global (ZIP)</button><button id="b-purge" hidden style="color:var(--red);border-color:var(--red)">Fin de chantier : vider le serveur</button></div>
+  <p class="mute" style="margin:0 0 8px">L'export global regroupe tout dans un seul ZIP : tableau Excel, rapport PDF, toutes les photos nommées par repère et la sauvegarde complète. Une fois le ZIP vérifié, tu peux vider le serveur.</p>
+  <div class="g2"><button id="b-zip" class="sec">Export global (ZIP)</button><button id="b-purge" style="color:var(--red);border-color:var(--red)">Fin de chantier : vider le serveur</button></div>
   <p id="g-msg" class="mute" role="status"></p>
-  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 4 (lecture du SN imprimé, sans synchro : tout reste sur ce téléphone)</p>
+  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 5 (lecture du SN imprimé, synchro)</p>
  </details>
 </section>
 
@@ -725,7 +725,7 @@ async function purge(){
  try{em('Suppression sur le serveur…');const r=await api('purge',{confirm:'SUPPRIMER'});
   S={code:'',cursor:null,last:0,cfgDirty:false};dirty.clear();tomb={};upq.clear();rmq.clear();dlq.clear();await saveSync();syncUi();
   $('#c-code').placeholder="Code d'équipe";$('#c-sync').textContent='Activer la synchro';
-  em(`Serveur vidé (${r.rows||0} antennes, ${r.photos||0} photos supprimées). Les données restent sur ce téléphone.`);
+  em(`Serveur vidé (${r.rows||0} équipements, ${r.photos||0} photos supprimées). Les données restent sur ce téléphone.`);
  }catch(e){em('Suppression impossible : '+errTxt(e))}
 }
 async function backup(){
@@ -767,7 +767,7 @@ function fillCfg(){$('#c-site').value=cfg.site||'';$('#c-client').value=cfg.clie
 
 
 /* ---------- synchronisation (Supabase, fonction uap-sync) ---------- */
-const API='';
+const API='https://cgjqrmfzsnrcsrtpttix.supabase.co/functions/v1/capl-sync';
 let S={code:'',cursor:null,last:0,cfgDirty:false},dirty=new Set(),tomb={},upq=new Set(),rmq=new Set(),dlq=new Set(),syncing=false,syncAgain=false,yErr='',kickT=0;
 const saveSync=()=>op('kv','readwrite',s=>{s.put(S,'sync');s.put([...dirty],'dirty');s.put(tomb,'tomb');s.put([...upq],'upq');s.put([...dlq],'dlq');return s.put([...rmq],'rmq')}).catch(()=>{});
 function kick(){if(!S.code||!API)return;clearTimeout(kickT);kickT=setTimeout(sync,1500)}
@@ -822,7 +822,7 @@ async function sync(){
    part.forEach(id=>{const r=items.get(id);if(!r||rows.find(x=>x.id===id&&x.maj===(r.maj||r.at||x.maj)))dirty.delete(id)});
    await saveSync();
   }
-  if(S.cfgDirty){await api('push',{rows:[{id:'__cfg',data:{site:cfg.site||'',objectif:cfg.objectif||100,foot:cfg.foot||''},maj:cfg.maj||Date.now()}]});S.cfgDirty=false;await saveSync()}
+  if(S.cfgDirty){await api('push',{rows:[{id:'__cfg',data:{site:cfg.site||'',client:cfg.client||'',objectif:cfg.objectif||0,foot:cfg.foot||''},maj:cfg.maj||Date.now()}]});S.cfgDirty=false;await saveSync()}
   const t=Object.entries(tomb);
   if(t.length){await api('push',{rows:t.map(([id,maj])=>({id,maj,deleted:true,data:{}}))});t.forEach(([id])=>delete tomb[id]);await saveSync()}
   for(const k of[...upq]){const b=await getPh(k);if(b)await api('put',b,k);upq.delete(k);await saveSync();syncUi()}
@@ -845,9 +845,9 @@ async function enableSync(){
  ym('Vérification du code…');
  const old=S.code;S.code=code;
  try{await api('check')}catch(e){S.code=old;ym(e&&e.code==='bad_code'?"Code refusé : vérifie-le.":e&&e.code==='not_configured'?"Le serveur n'a pas encore de code d'équipe.":"Serveur injoignable, réessaie avec du réseau.");return}
- if(code!==old){S.cursor=null;for(const r of all()){dirty.add(r.id);for(const k of[r.ph?r.id:'',...(r.vu||[])].filter(Boolean))upq.add(k)}S.cfgDirty=S.cfgDirty||!!(cfg.site||cfg.foot)}
+ if(code!==old){S.cursor=null;for(const r of all()){dirty.add(r.id);for(const k of[r.ph?r.id:'',...(r.vu||[])].filter(Boolean))upq.add(k)}S.cfgDirty=S.cfgDirty||!!(cfg.site||cfg.client||cfg.foot)}
  await saveSync();$('#c-code').value='';$('#c-code').placeholder='Code enregistré';$('#c-sync').textContent='Changer le code';
- ym('Synchro activée : envoi et réception en cours…');await sync();ym(yErr?`Problème : ${yErr}.`:'Synchro activée. Les autres appareils avec le même code voient les mêmes antennes.');loadQuota();
+ ym('Synchro activée : envoi et réception en cours…');await sync();ym(yErr?`Problème : ${yErr}.`:'Synchro activée. La liste du chantier est chargée, et les autres appareils avec le même code voient les mêmes relevés.');loadQuota();
 }
 const MB=1048576,fmtB=b=>(b>=1024*MB?(b/1024/MB).toFixed(2).replace('.',',')+' Go':b>=MB?(b/MB).toFixed(1).replace('.',',')+' Mo':Math.max(1,Math.round(b/1024))+' Ko').replace(/,0+ /,' ');
 function qRow(t,used,max,sub){const p=Math.min(100,used/max*100);return`<div class="qb"><div class="t"><span>${t}</span><span>${fmtB(used)} / ${fmtB(max)} · ${p<1?'< 1':Math.round(p)} %</span></div><div class="b2"><div class="${p>80?'hot':''}" style="width:${Math.max(p,.5)}%"></div></div>${sub?`<div class="s">${sub}</div>`:''}</div>`}
@@ -860,8 +860,8 @@ async function loadQuota(){
   const{stats:q}=await api('stats'),n=+q.releves||0,obj=Math.max(+cfg.objectif||0,+q.antennes||0);
   const proj=n?q.storage_uap/n*obj:0;
   $('#q-rows').innerHTML=
-   qRow('Base de données (projet)',+q.db_total,500*MB,`dont relevé UAP : ${fmtB(+q.db_uap)} · ${q.antennes} antennes, ${n} relevées`)+
-   qRow('Stockage des photos',+q.storage_total,1024*MB,`dont relevé UAP : ${fmtB(+q.storage_uap)} (${q.photos_uap} photos)${proj?` · à ce rythme, ~${fmtB(proj)} pour ${obj} antennes`:''}`);
+   qRow('Base de données (projet)',+q.db_total,500*MB,`dont relevé CAPL : ${fmtB(+q.db_uap)} · ${q.antennes} équipements, ${n} relevés`)+
+   qRow('Stockage des photos',+q.storage_total,1024*MB,`dont relevé CAPL : ${fmtB(+q.storage_uap)} (${q.photos_uap} photos)${proj?` · à ce rythme, ~${fmtB(proj)} pour ${obj} équipements`:''}`);
   $('#q-note').textContent=`Mis à jour à ${new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}. Plafonds de l'offre gratuite Supabase : 500 Mo de base par projet, 1 Go de photos et 5 Go de trafic par mois pour tout ton compte (le trafic ne peut pas être mesuré ici). Un projet gratuit se met en pause après une semaine sans activité.`;
  }catch(e){$('#q-note').textContent='Impossible de lire l’espace utilisé : '+errTxt(e)+'.'}
 }
