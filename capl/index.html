@@ -192,7 +192,7 @@ button:disabled{opacity:.45;cursor:default}
   <p class="mute" style="margin:0 0 8px">L'export global regroupe tout dans un seul ZIP : tableau Excel, rapport PDF, toutes les photos nommées par repère et la sauvegarde complète. Une fois le ZIP vérifié, tu peux vider le serveur.</p>
   <div class="g2"><button id="b-zip" class="sec">Export global (ZIP)</button><button id="b-purge" style="color:var(--red);border-color:var(--red)">Fin de chantier : vider le serveur</button></div>
   <p id="g-msg" class="mute" role="status"></p>
-  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 5 (lecture du SN imprimé, synchro)</p>
+  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 6 (SN imprimé, N° matériel DSP à part, synchro)</p>
  </details>
 </section>
 
@@ -218,6 +218,7 @@ button:disabled{opacity:.45;cursor:default}
   <label>N° de série<input id="f-sn" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
   <p class="warn" id="w-sn"></p>
   <div class="g2" style="margin:0;grid-template-columns:minmax(0,1fr) minmax(0,1fr)"><label>Réf. (1P)<input id="f-ref" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ex. CS7762450.01"></label><label>Code (S)<input id="f-rev" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ex. D32605D0035"></label></div>
+  <label>N° matériel (étiquette DSP)<input id="f-mat" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ex. DSP1099001"></label>
   <fieldset><legend>État</legend><div class="seg" id="f-etat"></div></fieldset>
   <fieldset><legend>Voyant de l'équipement</legend><div class="seg" id="f-led"></div><p class="warn" id="led-hint" style="margin:6px 0 0"></p></fieldset>
   <label>Commentaire<textarea id="f-com" rows="2"></textarea></label>
@@ -292,7 +293,7 @@ function render(){
  $('#h-site').textContent=[cfg.client,cfg.site].filter(Boolean).join(' · ')||'Site à renseigner dans les réglages';
  const qq=q.trim().toLowerCase().replace(/[:\-\s]/g,'');
  const rows=sorted().filter(r=>filt==='all'||(filt==='todo'&&!isDone(r))||(filt==='done'&&isDone(r))||(filt==='anom'&&isBad(r))||(filt==='nrep'&&!r.rep)||(filt==='ledko'&&ledKo(r))||(filt==='tenko'&&tenTodo(r))||(filt==='novue'&&isDone(r)&&r.etat!=='absente'&&r.etat!=='inaccessible'&&!(r.vu||[]).length))
-  .filter(r=>!qq||[r.rep,r.bat,r.niv,r.loc,tenOf(r),r.sn,r.ref,r.mac,r.mod,r.com,ledTxt(r)].join(' ').toLowerCase().replace(/[:\-\s]/g,'').includes(qq));
+  .filter(r=>!qq||[r.rep,r.bat,r.niv,r.loc,tenOf(r),r.sn,r.ref,r.mat,r.mac,r.mod,r.com,ledTxt(r)].join(' ').toLowerCase().replace(/[:\-\s]/g,'').includes(qq));
  $('#rows').innerHTML=rows.map(r=>`<button class="row ${isBad(r)||(ledKo(r)&&!ledOrange(r))?'bad':ledOrange(r)?'or':isDone(r)?'ok':''}" data-id="${esc(r.id)}">
   <span><b>${esc(r.rep||'Sans repère')}</b><br><span class="l">${esc([where(r),tenOf(r)&&tenOf(r)+(tenTodo(r)?' (à valider)':'')].filter(Boolean).join(' · ')||r.mod||'')}${vn(r)}</span></span>
   <span class="c">${r.sn?'S/N '+esc(r.sn)+'<br>':r.snRap?'<span class="l">Rapport '+esc(r.snRap)+'</span><br>':''}<span class="pill ${isBad(r)?'bad':isDone(r)?'':'todo'}">${isDone(r)?esc(ETATS[r.etat]||r.etat):'À relever'}</span>${r.led?` <span class="pill ${ledOrange(r)?'o':ledKo(r)?'bad':''}">Voyant ${esc(ledTxt(r).toLowerCase())}</span>`:''}</span></button>`).join('');
@@ -302,7 +303,7 @@ function render(){
 
 /* ---------- formulaire ---------- */
 const F=k=>$('#f-'+k);
-const FIELDS=['rep','bat','niv','loc','ten','mod','sn','ref','rev','com'];
+const FIELDS=['rep','bat','niv','loc','ten','mod','sn','ref','rev','mat','com'];
 function setLed(v){led=v;for(const b of $('#f-led').children)b.setAttribute('aria-pressed',b.dataset.v===v);$('#led-hint').textContent=v==='clign'?'Ancienne saisie « Clignote » : précise la couleur (vert ou rouge).':''}
 function setEtat(v){etat=v;for(const b of $('#f-etat').children)b.setAttribute('aria-pressed',b.dataset.v===v)}
 function openForm(r){
@@ -341,7 +342,7 @@ function adoptRep(){
 function collect(){
  const r={...(cur||{})};
  FIELDS.forEach(k=>r[k]=F(k).value.trim());
- r.sn=r.sn.toUpperCase();r.ref=r.ref.toUpperCase();r.rev=r.rev.toUpperCase();r.ten=r.ten.toUpperCase();r.tenOk=tenOk;
+ r.sn=r.sn.toUpperCase();r.ref=r.ref.toUpperCase();r.rev=r.rev.toUpperCase();r.mat=r.mat.toUpperCase();r.ten=r.ten.toUpperCase();r.tenOk=tenOk;
  if(!r.rep&&!r.sn){$('#f-msg').textContent='Mets au moins un repère ou un N° de série.';return null}
  if(!r.mod)r.mod=modOf(r.rep);r.etat=etat;r.led=led;r.id=r.id||'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
  r.at=cur&&cur.at&&isDone(cur)?cur.at:Date.now();r.maj=Date.now();
@@ -424,16 +425,19 @@ const parseMH=t=>{t=String(t);if(!/^\[\)>/.test(t))return null;const o={};
  else{const m=t.match(/^\[\)>\W*06\W*1P([A-Z0-9.\-\/]+?)S([A-Z0-9]{6,20}?)Q\d/i);if(m){o['1P']=m[1];o.S=m[2]}}
  return{ref:(o['1P']||'').toUpperCase(),rev:(o.S||'').toUpperCase()}};
 const isRef=c=>/^\d{6,8}-\d{3,5}$/.test(c);
-const isSN=c=>/^[A-Z]{3,7}\d{6,}$/.test(c);
+const isMat=c=>/^DSP\d{4,}$/i.test(c);
+const isSN=c=>!isMat(c)&&/^[A-Z]{3,7}\d{6,}$/.test(c);
+const isCS=c=>/^SZC[A-Z]{2,4}\d{6,}$/.test(String(c||''));
 const snMod=sn=>/^SZCBY/i.test(sn)?'CAP L':/^SZCMA/i.test(sn)?'CAP M':'';
-const classify=codes=>{const o={sn:'',ref:'',rev:'',mod:''};
+const classify=codes=>{const o={sn:'',ref:'',rev:'',mod:'',mat:''};
  for(const c of codes){const q=parseQR(c);if(q){for(const k in q)if(q[k])o[k]=q[k]}const h=parseMH(c);if(h){if(h.ref)o.ref=h.ref;if(h.rev)o.rev=h.rev}}
  const flat=codes.filter(c=>!parseQR(c)&&!parseMH(c)&&!/\n/.test(c)).map(c=>c.replace(/^S\/?N[:\s]*/i,'').trim().toUpperCase());
- const sn=flat.find(isSN);if(sn&&!o.sn)o.sn=sn;
+ const sn=flat.find(isCS);if(sn&&!o.sn)o.sn=sn;
  for(const v of flat){if(v===o.sn)continue;
+  if(isMat(v)){if(!o.mat)o.mat=v;continue}
   if(/^1P./.test(v)){o.ref=v.slice(2);continue}
   if(/^S[A-Z0-9]{6,}$/.test(v)){o.rev=v.slice(1);continue}
-  if(isRef(v)){if(!o.ref)o.ref=v}else if(!o.sn&&/[A-Z]/.test(v)&&/\d/.test(v))o.sn=v}
+  if(isRef(v)&&!o.ref)o.ref=v}
  if(!o.mod&&o.sn)o.mod=snMod(o.sn);
  return o};
 const label=c=>{const h=parseMH(c);if(h)return`DataMatrix : ${[h.ref&&'Réf. (1P) '+h.ref,h.rev&&'(S) '+h.rev].filter(Boolean).join(' · ')||c}`;const q=parseQR(c);return q?`QR : ${[q.mod,q.ref&&'Réf. '+q.ref,q.rev&&'rév. '+q.rev,q.sn&&'S/N '+q.sn].filter(Boolean).join(' · ')}`:c};
@@ -504,12 +508,12 @@ async function snInRegion(c){
  return null;
 }
 async function readSN(cv,hs){
- const lin=hs.filter(h=>!/matrix|qr/i.test(h.format)),sh=lin.find(h=>/^S[A-Z0-9]{6,}$/i.test(h.text))||lin[0],dm=hs.find(h=>/matrix/i.test(h.format));
- for(const a of[sh,dm].filter(Boolean)){
+ const lin=hs.filter(h=>!/matrix|qr/i.test(h.format)&&!isMat(h.text)),sh=lin.find(h=>/^S[A-Z0-9]{6,}$/i.test(h.text)),p1=lin.find(h=>/^1P/i.test(h.text)),dm=hs.find(h=>/matrix/i.test(h.format));
+ for(const a of[sh,dm,p1].filter(Boolean)){
   const P=a.p,ang=Math.atan2(P.topRight.y-P.topLeft.y,P.topRight.x-P.topLeft.x),u=upright(cv,ang);
   const q=[P.topLeft,P.topRight,P.bottomRight,P.bottomLeft].map(u.map),xs=q.map(p=>p.x),ys=q.map(p=>p.y);
   const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),w=x1-x0;
-  const box=a===dm?(s=>[x0-3.8*s,y0,x0,y1+1.3*s])(Math.max(w,y1-y0)):[x0-.12*w,(y0+y1)/2-.05*w,x1+.05*w,y1+.35*w];
+  const box=a===dm?(s=>[x0-3.8*s,y0,x0,y1+1.3*s])(Math.max(w,y1-y0)):a===p1?[x0-.12*w,y1+.15*w,x1+.15*w,y1+.6*w]:[x0-.12*w,(y0+y1)/2-.05*w,x1+.05*w,y1+.35*w];
   const c=cropGray(u.cv,...box,1400);if(!c)continue;
   const r=await snInRegion(c);if(r)return r;
  }
@@ -525,7 +529,7 @@ async function analyse(file,withText=true){
   let cv=scaled(img,1600),codes=await readCodes(cv);
   if(!codes.length&&Math.max(img.naturalWidth,img.naturalHeight)>1800){cv=scaled(img,2600);codes=await readCodes(cv)}
   let txt={sn:'',img:''};const o=classify(codes);
-  if(withText&&!isSN(o.sn)){
+  if(withText&&!isCS(o.sn)){
    try{if(withText!=='quiet')$('#scanmsg').textContent='Lecture du N° de série imprimé…';
     const big=Math.max(img.naturalWidth,img.naturalHeight)>2200?scaled(img,2600):cv,k=big.width/cv.width;
     txt=await readSN(big,hits.map(h=>({...h,p:Object.fromEntries(Object.entries(h.p).map(([n,p])=>[n,{x:p.x*k,y:p.y*k}]))})));
@@ -539,12 +543,12 @@ async function onPhoto(file){
  try{
   const{blob,codes,txt}=await analyse(file);
   curBlob=blob;if(curUrl)URL.revokeObjectURL(curUrl);curUrl=URL.createObjectURL(blob);F('img').src=curUrl;F('img').hidden=false;
-  const o=classify(codes);if(!isSN(o.sn)&&txt.sn){o.sn=txt.sn;o.mod=o.mod||snMod(txt.sn)}
-  for(const k of['sn','ref','rev'])if(o[k])F(k).value=o[k];if(o.mod&&!F('mod').value)F('mod').value=o.mod;
+  const o=classify(codes);if(!isCS(o.sn)&&txt.sn){o.sn=txt.sn;o.mod=o.mod||snMod(txt.sn)}
+  for(const k of['sn','ref','rev','mat'])if(o[k])F(k).value=o[k];if(o.mod&&!F('mod').value)F('mod').value=o.mod;
   const n=codes.length,lu=`${n} code${n>1?'s':''} lu${n>1?'s':''}`;
   $('#scanmsg').textContent=o.sn&&isSN(o.sn)?(txt.sn===o.sn&&!txt.sure?`À VÉRIFIER : N° de série lu ${o.sn}, mais la lecture hésite sur un chiffre. Compare avec l'étiquette ci-dessous.`:`N° de série lu : ${o.sn}${txt.sn===o.sn?' (texte de l\'étiquette)':''}. Compare avec la ligne SN.`)+(n?` ${lu}.`:''):
    (n?`${lu}, mais le N° de série (ligne « SN: ») n'a pas pu être lu : tape-le, ou touche le champ puis « Scanner le texte ».`:"Aucun code lu. Rapproche-toi de l'étiquette, bien à plat et éclairée, ou tape les numéros.")+(txt.err?' (lecture du texte indisponible)':'');
-  $('#chips').innerHTML=(txt.img?`<div class="chip" style="display:block"><img src="${txt.img}" alt="Ligne SN lue sur l'étiquette" style="width:100%;border-radius:6px;display:block"><code>Texte lu : SN ${esc(txt.sn)}${txt.sure?'':' <b style="color:var(--red)">(à vérifier)</b>'}</code></div>`:'')+codes.map((c,i)=>parseQR(c)||parseMH(c)?`<div class="chip"><code>${esc(label(c))}</code></div>`:`<div class="chip"><code>${esc(c)}${isSN(c.toUpperCase())?' <b>(S/N)</b>':''}</code><button type="button" data-i="${i}" data-t="sn">S/N</button><button type="button" data-i="${i}" data-t="ref">Réf.</button></div>`).join('');
+  $('#chips').innerHTML=(txt.img?`<div class="chip" style="display:block"><img src="${txt.img}" alt="Ligne SN lue sur l'étiquette" style="width:100%;border-radius:6px;display:block"><code>Texte lu : SN ${esc(txt.sn)}${txt.sure?'':' <b style="color:var(--red)">(à vérifier)</b>'}</code></div>`:'')+codes.map((c,i)=>parseQR(c)||parseMH(c)?`<div class="chip"><code>${esc(label(c))}</code></div>`:isMat(c)?`<div class="chip"><code>N° matériel : ${esc(c)}</code></div>`:`<div class="chip"><code>${esc(c)}${isCS(c.toUpperCase())?' <b>(S/N)</b>':''}</code><button type="button" data-i="${i}" data-t="sn">S/N</button><button type="button" data-i="${i}" data-t="ref">Réf.</button></div>`).join('');
   $('#chips').codes=codes;dupCheck();
  }catch(e){$('#scanmsg').textContent='Photo illisible, réessaie.'}
 }
@@ -555,9 +559,9 @@ async function importPhotos(files){
  for(const f of files){
   i++;note(`Lecture des photos… ${i} / ${files.length}`);
   try{
-   const{blob,codes,txt}=await analyse(f,'quiet'),o=classify(codes);if(!isSN(o.sn)&&txt.sn){o.sn=txt.sn;o.mod=o.mod||snMod(txt.sn)}const{sn,ref,rev,mod}=o,a=all();
+   const{blob,codes,txt}=await analyse(f,'quiet'),o=classify(codes);if(!isCS(o.sn)&&txt.sn){o.sn=txt.sn;o.mod=o.mod||snMod(txt.sn)}const{sn,ref,rev,mod,mat}=o,a=all();
    if(sn&&a.some(r=>(r.sn||'').toUpperCase()===sn)){dup++;continue}
-   const r={id:'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),rep:'',bat:'',niv:'',loc:'',mod,sn,ref,rev,com:codes.length?'':'Aucun code lu sur la photo',etat:codes.length?'ok':'',at:f.lastModified||Date.now(),maj:Date.now(),by:cfg.by||'',ph:1,phv:Date.now()};
+   const r={id:'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),rep:'',bat:'',niv:'',loc:'',mod,sn,ref,rev,mat,com:codes.length?'':'Aucun code lu sur la photo',etat:codes.length?'ok':'',at:f.lastModified||Date.now(),maj:Date.now(),by:cfg.by||'',ph:1,phv:Date.now()};
    await putPh(r.id,blob);await putRec(r);markDirty(r.id,[r.id]);items.set(r.id,r);if(codes.length)lus++;add++;render();
   }catch(e){}
  }
@@ -579,8 +583,8 @@ $('#r-share').onclick=async()=>{if(!ready)return;try{await navigator.share({file
 
 const fname=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return`Releve_CAPL${cfg.site?'_'+cfg.site.replace(/[^\w-]+/g,'_'):''}_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`};
 const fdate=t=>t?new Date(t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'';
-const COLS=['N°','Repère','Site / bâtiment','Niveau','Emplacement','Modèle','N° de série','S/N du rapport','Réf. (1P)','Code (S)','État','Voyant','TEN · port','Commentaire','Date du relevé','Relevé par',"Photos d'ensemble"];
-const line=(r,i)=>[i+1,r.rep||'',r.bat||'',r.niv||'',r.loc||'',r.mod||'',r.sn||'',r.snRap?(r.snRap+(r.sn&&r.sn.toUpperCase()!==r.snRap.toUpperCase()?' (différent)':'')):'',r.ref||r.mac||'',r.rev||'',isDone(r)?ETATS[r.etat]||r.etat:'À relever',ledTxt(r)||'Non vérifié',tenOf(r),r.com||'',fdate(isDone(r)&&r.at),r.by||'',(r.vu||[]).length];
+const COLS=['N°','Repère','Site / bâtiment','Niveau','Emplacement','Modèle','N° de série','S/N du rapport','Réf. (1P)','Code (S)','N° matériel','État','Voyant','TEN · port','Commentaire','Date du relevé','Relevé par',"Photos d'ensemble"];
+const line=(r,i)=>[i+1,r.rep||'',r.bat||'',r.niv||'',r.loc||'',r.mod||'',r.sn||'',r.snRap?(r.snRap+(r.sn&&r.sn.toUpperCase()!==r.snRap.toUpperCase()?' (différent)':'')):'',r.ref||r.mac||'',r.rev||'',r.mat||'',isDone(r)?ETATS[r.etat]||r.etat:'À relever',ledTxt(r)||'Non vérifié',tenOf(r),r.com||'',fdate(isDone(r)&&r.at),r.by||'',(r.vu||[]).length];
 function tens(a){const m={};for(const r of a){const k=tenKey(r)||'TEN non défini';m[k]=m[k]||{t:0,d:0,b:0};m[k].t++;if(isDone(r))m[k].d++;if(isBad(r)||ledKo(r))m[k].b++}return Object.entries(m).sort((x,y)=>coll.compare(x[0],y[0]))}
 function stats(a){const by={};for(const r of a){const k=r.bat||'Sans site';by[k]=by[k]||{t:0,d:0,b:0};by[k].t++;if(isDone(r))by[k].d++;if(isBad(r))by[k].b++}return by}
 async function xls(){
@@ -591,7 +595,7 @@ async function xlsBlob(){
  {
   const X=await loadLib('../lib/xlsx.full.min.js','XLSX');
   const a=sorted(),wb=X.utils.book_new();
-  const ws=X.utils.aoa_to_sheet([COLS,...a.map(line)]);ws['!cols']=[5,14,22,8,40,10,18,22,16,16,16,12,22,40,16,14,10].map(w=>({wch:w}));ws['!autofilter']={ref:ws['!ref']};
+  const ws=X.utils.aoa_to_sheet([COLS,...a.map(line)]);ws['!cols']=[5,14,22,8,40,10,18,22,16,16,14,16,12,22,40,16,14,10].map(w=>({wch:w}));ws['!autofilter']={ref:ws['!ref']};
   X.utils.book_append_sheet(wb,ws,'Relevé');
   const by=stats(a),done=a.filter(isDone).length;
   const syn=[['Relevé des CAPL / CAPM / TEN'+(cfg.site?' — '+cfg.site:'')],['Client',cfg.client||''],['Date',new Date().toLocaleDateString('fr-FR')],['Prévues',Math.max(+cfg.objectif||0,a.length)],['Relevées',done],[],['État','Nombre'],...Object.entries(ETATS).map(([k,v])=>[v,a.filter(r=>r.etat===k).length]),['À relever',a.filter(r=>!isDone(r)).length],[],['Voyant','Nombre'],...Object.entries(LED).map(([k,v])=>[v,a.filter(r=>r.led===k).length]),['Non vérifié',a.filter(r=>!r.led).length],[],['TEN','Local technique','Équipements','Relevés'],...tens(a).map(([k,v])=>[k,tenLoc(k),v.t,v.d]),[],['Site / bâtiment','Équipements','Relevés','Anomalies'],...Object.entries(by).sort((x,y)=>coll.compare(x[0],y[0])).map(([k,v])=>[k,v.t,v.d,v.b])];
@@ -643,7 +647,7 @@ async function pdfBlob(withPh){
   doc.autoTable({startY:doc.lastAutoTable.finalY+4,head:[['TEN','Équip.','Relevés','À signaler']],body:tens(a).map(([k,v])=>[k,v.t,v.d,v.b]),theme:'grid',headStyles:{fillColor:B},styles:{fontSize:9},margin:{left:104},tableWidth:92,
    didParseCell:c=>{if(c.section==='body'&&c.column.index===3&&+c.cell.raw>0){c.cell.styles.textColor=R;c.cell.styles.fontStyle='bold';c.cell.styles.fillColor=RL}}});
   doc.autoTable({startY:Math.max(y1,doc.lastAutoTable.finalY)+10,head:[['N°','Repère','Site','Niv.','Emplacement','TEN · port','N° de série','Réf. (1P)','État','Voyant']],
-   body:a.map((r,i)=>{const l=line(r,i);return[l[0],l[1],l[2],l[3],l[4],tenOf(r)+(tenTodo(r)?' (à valider)':''),l[6],l[8],l[10],l[11]]}),theme:'striped',headStyles:{fillColor:B},styles:{fontSize:7.5,cellPadding:1.4},columnStyles:{0:{cellWidth:8},6:{font:'courier'},7:{font:'courier'}},
+   body:a.map((r,i)=>{const l=line(r,i);return[l[0],l[1],l[2],l[3],l[4],tenOf(r)+(tenTodo(r)?' (à valider)':''),l[6],l[8],l[11],l[12]]}),theme:'striped',headStyles:{fillColor:B},styles:{fontSize:7.5,cellPadding:1.4},columnStyles:{0:{cellWidth:8},6:{font:'courier'},7:{font:'courier'}},
    didParseCell:c=>{if(c.section!=='body')return;const r=a[c.row.index];if(!issue(r))return;c.cell.styles.fillColor=RL;
     if(orangeOnly(r))c.cell.styles.fillColor=OL;
     if((c.column.index===8&&isBad(r))||(c.column.index===9&&ledKo(r))||c.column.index===1){c.cell.styles.textColor=(c.column.index===9&&ledOrange(r))||(c.column.index===1&&orangeOnly(r))?O:R;c.cell.styles.fontStyle='bold'}},margin:{left:14,right:14}});
