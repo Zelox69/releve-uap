@@ -164,7 +164,7 @@ button:disabled{opacity:.45;cursor:default}
    <label>Antennes prévues<input id="c-obj" type="number" min="1" inputmode="numeric"></label>
    <label>Relevé par<input id="c-by" placeholder="Ton nom"></label>
   </div>
-  <label>Pied de page du rapport PDF<input id="c-foot" placeholder="Adresse, mail et téléphone de BTLS"></label>
+  <label hidden>Pied de page du rapport PDF<input id="c-foot"></label>
   <p></p>
   <label>Importer la liste prévue (copier-coller depuis Excel : repère, bâtiment, niveau, local)
    <textarea id="c-imp" rows="5" placeholder="AP-B1-001	B1	RDC	Hall&#10;AP-B1-002	B1	N1	Bureau 104"></textarea>
@@ -496,77 +496,67 @@ async function pdf(){
 }
 async function pdfBlob(withPh){
  {
-  await loadLib('lib/jspdf.umd.min.js');await loadLib('lib/jspdf.plugin.autotable.min.js');
-  const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),B=[11,85,196],R=[228,0,43];
+  await loadLib('lib/jspdf.umd.min.js');await loadLib('lib/jspdf.plugin.autotable.min.js');await loadLib('lib/btls-charte.js');
+  const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),B=[31,79,163],R=[201,58,34],T=BTLSCharte;
   const a=sorted(),done=a.filter(isDone),bad=a.filter(isBad),tgt=Math.max(+cfg.objectif||0,a.length);
-  doc.setFillColor(...B);doc.rect(0,0,210,30,'F');doc.setTextColor(255);
-  doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text('Relevé des antennes UAP',14,14);
-  doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text('BTLS - Basse Tension Lamberton Solutions',14,22);
-  doc.text(new Date().toLocaleDateString('fr-FR'),196,22,{align:'right'});
-  doc.setDrawColor(210);doc.roundedRect(14,36,182,22,2,2);
-  doc.setFontSize(9);doc.setTextColor(110);doc.text('CLIENT',18,42);doc.text('SITE',80,42);doc.text('INTERVENANT',138,42);
-  doc.setFontSize(11);doc.setTextColor(20);doc.setFont('helvetica','bold');
-  doc.text('STMicroelectronics',18,49);doc.text(cfg.site||'-',80,49);doc.text(cfg.by||'BTLS',138,49);
-  doc.setFont('helvetica','normal');
-  const pl=n=>n>1?'s':'',RL=[253,232,236],O=[214,110,0],OL=[255,240,218],issue=r=>isBad(r)||ledKo(r),orangeOnly=r=>ledOrange(r)&&!isBad(r);
+  const Y=await T.start(doc,'lib/',{titre:'Relevé des antennes UAP',soustitre:'STMicroelectronics'+(cfg.site?' — '+cfg.site:''),infos:[['Client','STMicroelectronics'],['Site',cfg.site||'-'],['Intervenant',cfg.by||'BTLS'],['Date',new Date().toLocaleDateString('fr-FR')]],surligne:3});
+  const pl=n=>n>1?'s':'',RL=[250,234,230],O=[214,110,0],OL=[255,240,218],issue=r=>isBad(r)||ledKo(r),orangeOnly=r=>ledOrange(r)&&!isBad(r);
   const pbs=[['Voyant éteint',r=>r.led==='off'],['Voyant clignote rouge',r=>r.led==='clignr'],['Voyant clignote vert',r=>r.led==='clignv'],['Voyant clignote (couleur à préciser)',r=>r.led==='clign'],...Object.entries(ETATS).filter(([k])=>k!=='ok').map(([k,v])=>[v,r=>r.etat===k])].map(([t,f])=>[t,a.filter(f)]).filter(x=>x[1].length);
   const nIss=a.filter(issue).length,nNv=a.filter(r=>isDone(r)&&!r.led&&r.etat!=='absente'&&r.etat!=='inaccessible').length;
-  doc.text(`J'ai relevé ${done.length} antenne${pl(done.length)} sur ${tgt} prévue${pl(tgt)}.`,14,66);
-  if(nIss){doc.setTextColor(...R);doc.setFont('helvetica','bold');doc.text(`${nIss} antenne${pl(nIss)} à signaler : voyant éteint ou qui clignote (rouge ou vert), ou antenne non relevée normalement.`,14,72,{maxWidth:182})}
-  else{doc.text('Rien à signaler : toutes les antennes relevées ont un voyant allumé.',14,72)}
-  doc.setTextColor(20);doc.setFont('helvetica','normal');
-  let yy=80;
+  doc.text(`J'ai relevé ${done.length} antenne${pl(done.length)} sur ${tgt} prévue${pl(tgt)}.`,20,Y);
+  if(nIss){doc.setTextColor(...R);doc.setFont('Jost','bold');doc.text(`${nIss} antenne${pl(nIss)} à signaler : voyant éteint ou qui clignote (rouge ou vert), ou antenne non relevée normalement.`,20,Y+6,{maxWidth:170})}
+  else{doc.text('Rien à signaler : toutes les antennes relevées ont un voyant allumé.',20,Y+6)}
+  doc.setTextColor(36,39,46);doc.setFont('Jost','normal');
+  let yy=Y+13;
   if(pbs.length){
-   doc.autoTable({startY:yy,head:[['À signaler','Nb','Antennes concernées']],body:pbs.map(([t,l])=>[t,l.length,l.map(r=>r.rep||'Sans repère').join(', ')]),theme:'grid',didParseCell:c=>{if(c.section==='body'&&/clignote vert/.test(c.row.raw[0])){c.cell.styles.textColor=O;c.cell.styles.fillColor=OL;c.cell.styles.lineColor=[240,200,150]}},
-    headStyles:{fillColor:R,textColor:255,fontStyle:'bold'},styles:{fontSize:8.5,cellPadding:1.6,textColor:R,fillColor:RL,lineColor:[240,180,190]},columnStyles:{0:{fontStyle:'bold',cellWidth:42},1:{fontStyle:'bold',cellWidth:12,halign:'center'}},margin:{left:14,right:14}});
+   T.table(doc,{startY:yy,head:[['À signaler','Nb','Antennes concernées']],body:pbs.map(([t,l])=>[t,l.length,l.map(r=>r.rep||'Sans repère').join(', ')]),theme:'grid',didParseCell:c=>{if(c.section==='body'&&/clignote vert/.test(c.row.raw[0])){c.cell.styles.textColor=O;c.cell.styles.fillColor=OL;0}},
+    headStyles:{fillColor:[228,0,43]},styles:{fontSize:8.5,cellPadding:1.6,textColor:R,fillColor:RL,lineColor:[217,220,226]},columnStyles:{0:{fontStyle:'bold',cellWidth:42},1:{fontStyle:'bold',cellWidth:12,halign:'center'}},margin:{left:20,right:20}});
    yy=doc.lastAutoTable.finalY+4;
   }
-  if(nNv){doc.setFontSize(9);doc.setTextColor(110);doc.text(`${nNv} antenne${pl(nNv)} relevée${pl(nNv)} sans état du voyant renseigné.`,14,yy+3);yy+=6;doc.setFontSize(11)}
-  const nTv=a.filter(tenTodo).length;if(nTv){doc.setFontSize(9);doc.setTextColor(110);doc.text(`${nTv} TEN pas encore validé${pl(nTv)} sur place (marqué${pl(nTv)} « à valider »).`,14,yy+3);yy+=6;doc.setFontSize(11)}
+  if(nNv){doc.setFontSize(9);doc.setTextColor(107,111,120);doc.setFont('Jost','light');doc.text(`${nNv} antenne${pl(nNv)} relevée${pl(nNv)} sans état du voyant renseigné.`,20,yy+3);yy+=6;doc.setFontSize(11)}
+  const nTv=a.filter(tenTodo).length;if(nTv){doc.setFontSize(9);doc.setTextColor(107,111,120);doc.setFont('Jost','light');doc.text(`${nTv} TEN pas encore validé${pl(nTv)} sur place (marqué${pl(nTv)} « à valider »).`,20,yy+3);yy+=6;doc.setFontSize(11)}
   const etatRows=[...Object.entries(ETATS).map(([k,v])=>[v,a.filter(r=>r.etat===k).length]),['À relever',a.filter(r=>!isDone(r)).length],...Object.entries(LED).map(([k,v])=>['Voyant '+v.toLowerCase(),a.filter(r=>r.led===k).length])].filter(x=>x[1]);
   const redRow=t=>/illisible|Inaccessible|Absente|Endommagée|Voyant éteint|clignote rouge|couleur à préciser/.test(t),orRow=t=>/clignote vert/.test(t);
-  doc.autoTable({startY:yy+4,head:[['État','Nombre']],body:etatRows,theme:'grid',headStyles:{fillColor:B},styles:{fontSize:9},margin:{left:14},tableWidth:80,
+  T.table(doc,{startY:yy+4,head:[['État','Nombre']],body:etatRows,theme:'grid',headStyles:{fillColor:B},styles:{fontSize:9},margin:{left:20},tableWidth:78,
    didParseCell:c=>{if(c.section!=='body')return;if(redRow(c.row.raw[0])){c.cell.styles.textColor=R;c.cell.styles.fontStyle='bold';c.cell.styles.fillColor=RL}else if(orRow(c.row.raw[0])){c.cell.styles.textColor=O;c.cell.styles.fontStyle='bold';c.cell.styles.fillColor=OL}}});
   const y1=doc.lastAutoTable.finalY;
   const bys=Object.entries(stats(a)).sort((x,y)=>coll.compare(x[0],y[0])).map(([k,v])=>[k,v.t,v.d,a.filter(r=>(r.bat||'Sans bâtiment')===k&&issue(r)).length]);
-  doc.autoTable({startY:yy+4,head:[['Bâtiment','Antennes','Relevées','À signaler']],body:bys,theme:'grid',headStyles:{fillColor:B},styles:{fontSize:9},margin:{left:104},tableWidth:92,
+  T.table(doc,{startY:yy+4,head:[['Bâtiment','Antennes','Relevées','À signaler']],body:bys,theme:'grid',headStyles:{fillColor:B},styles:{fontSize:9},margin:{left:104},tableWidth:86,
    didParseCell:c=>{if(c.section==='body'&&c.column.index===3&&+c.cell.raw>0){c.cell.styles.textColor=R;c.cell.styles.fontStyle='bold';c.cell.styles.fillColor=RL}}});
-  doc.autoTable({startY:doc.lastAutoTable.finalY+4,head:[['TEN','Antennes','Relevées','À signaler']],body:tens(a).map(([k,v])=>[k,v.t,v.d,v.b]),theme:'grid',headStyles:{fillColor:B},styles:{fontSize:9},margin:{left:104},tableWidth:92,
+  T.table(doc,{startY:doc.lastAutoTable.finalY+4,head:[['TEN','Antennes','Relevées','À signaler']],body:tens(a).map(([k,v])=>[k,v.t,v.d,v.b]),theme:'grid',headStyles:{fillColor:B},styles:{fontSize:9},margin:{left:104},tableWidth:86,
    didParseCell:c=>{if(c.section==='body'&&c.column.index===3&&+c.cell.raw>0){c.cell.styles.textColor=R;c.cell.styles.fontStyle='bold';c.cell.styles.fillColor=RL}}});
-  doc.autoTable({startY:Math.max(y1,doc.lastAutoTable.finalY)+10,head:[['N°','Repère','Bât.','Niv.','Local','TEN','N° de série','Réf. article','État','Voyant']],
+  T.table(doc,{startY:Math.max(y1,doc.lastAutoTable.finalY)+10,head:[['N°','Repère','Bât.','Niv.','Local','TEN','N° de série','Réf. article','État','Voyant']],
    body:a.map((r,i)=>{const l=line(r,i);return[l[0],l[1],l[2],l[3],l[4],tenOf(r)+(tenTodo(r)?' (à valider)':''),l[6],l[7],l[8],l[9]]}),theme:'striped',headStyles:{fillColor:B},styles:{fontSize:7.5,cellPadding:1.4},columnStyles:{0:{cellWidth:8},6:{font:'courier'},7:{font:'courier'}},
    didParseCell:c=>{if(c.section!=='body')return;const r=a[c.row.index];if(!issue(r))return;c.cell.styles.fillColor=RL;
     if(orangeOnly(r))c.cell.styles.fillColor=OL;
-    if((c.column.index===8&&isBad(r))||(c.column.index===9&&ledKo(r))||c.column.index===1){c.cell.styles.textColor=(c.column.index===9&&ledOrange(r))||(c.column.index===1&&orangeOnly(r))?O:R;c.cell.styles.fontStyle='bold'}},margin:{left:14,right:14}});
+    if((c.column.index===8&&isBad(r))||(c.column.index===9&&ledKo(r))||c.column.index===1){c.cell.styles.textColor=(c.column.index===9&&ledOrange(r))||(c.column.index===1&&orangeOnly(r))?O:R;c.cell.styles.fontStyle='bold'}},margin:{left:20,right:20}});
   const ar=a.filter(r=>issue(r)||r.com);
-  if(ar.length)doc.autoTable({startY:doc.lastAutoTable.finalY+10,head:[['Repère','Emplacement','État','Voyant','Commentaire']],body:ar.map(r=>[r.rep||'',where(r),isDone(r)?ETATS[r.etat]:'À relever',ledTxt(r)||'Non vérifié',r.com||'']),theme:'grid',headStyles:{fillColor:R},styles:{fontSize:8.5},margin:{left:14,right:14},
+  if(ar.length)T.table(doc,{startY:doc.lastAutoTable.finalY+10,head:[['Repère','Emplacement','État','Voyant','Commentaire']],body:ar.map(r=>[r.rep||'',where(r),isDone(r)?ETATS[r.etat]:'À relever',ledTxt(r)||'Non vérifié',r.com||'']),theme:'grid',headStyles:{fillColor:[228,0,43]},styles:{fontSize:8.5},margin:{left:20,right:20},
    didParseCell:c=>{if(c.section!=='body')return;const r=ar[c.row.index];if((c.column.index===2&&isBad(r))||(c.column.index===3&&ledKo(r))){const o=c.column.index===3&&ledOrange(r);c.cell.styles.textColor=o?O:R;c.cell.styles.fontStyle='bold';c.cell.styles.fillColor=o?OL:RL}}});
   if(withPh){
    const ph=a.filter(r=>r.ph||(r.vu||[]).length);
    if(ph.length){
-    doc.addPage();doc.setFont('helvetica','bold');doc.setFontSize(14);doc.setTextColor(20);doc.text('Photos',14,18);
-    const cw=42,chh=40,gx=(182-4*cw)/3;let y=28,n=0;
+    doc.addPage();doc.setFont('Jost','bold');doc.setFontSize(14);doc.setTextColor(31,79,163);doc.text('Photos',20,24);
+    const cw=40,chh=38,gx=(170-4*cw)/3;let y=34,n=0;
     for(const r of ph){
      n++;emsg(`Ajout des photos… ${n}/${ph.length}`);
-     if(y+chh+14>282){doc.addPage();y=18}
-     doc.setTextColor(20);doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.text(r.rep||'Sans repère',14,y);
+     if(y+chh+14>278){doc.addPage();y=24}
+     doc.setTextColor(36,39,46);doc.setFont('Jost','bold');doc.setFontSize(9.5);doc.text(r.rep||'Sans repère',20,y);
      const flag=[isBad(r)?ETATS[r.etat]:'',ledKo(r)?'Voyant '+ledTxt(r).toLowerCase():''].filter(Boolean).join(' · ');
-     if(flag){if(isBad(r)||!ledOrange(r))doc.setTextColor(228,0,43);else doc.setTextColor(214,110,0);doc.setFontSize(9.5);doc.text(flag,196,y,{align:'right'})}
-     doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(90);doc.text([where(r),tenOf(r),r.sn?'S/N '+r.sn:'',r.ref?'Réf. '+r.ref+(r.rev?' rév. '+r.rev:''):'',r.led&&!ledKo(r)?'Voyant '+ledTxt(r).toLowerCase():''].filter(Boolean).join('     '),14,y+4.5,{maxWidth:182});
+     if(flag){if(isBad(r)||!ledOrange(r))doc.setTextColor(201,58,34);else doc.setTextColor(214,110,0);doc.setFontSize(9.5);doc.text(flag,190,y,{align:'right'})}
+     doc.setFont('Jost','normal');doc.setFontSize(8);doc.setTextColor(107,111,120);doc.text([where(r),tenOf(r),r.sn?'S/N '+r.sn:'',r.ref?'Réf. '+r.ref+(r.rev?' rév. '+r.rev:''):'',r.led&&!ledKo(r)?'Voyant '+ledTxt(r).toLowerCase():''].filter(Boolean).join('     '),20,y+4.5,{maxWidth:170});
      const cells=[...(r.ph?[[r.id,'Étiquette']]:[]),...(r.vu||[]).map(k=>[k,"Vue d'ensemble"])];
      for(let j=0;j<cells.length&&j<4;j++){
-      const x=14+j*(cw+gx),yy=y+7;
+      const x=20+j*(cw+gx),yy=y+7;
       try{const im=await loadImg(await phUrl(cells[j][0])),c=scaled(im,700),k=Math.min(cw/c.width,chh/c.height);
-       doc.addImage(c.toDataURL('image/jpeg',.68),'JPEG',x+(cw-c.width*k)/2,yy+(chh-c.height*k)/2,c.width*k,c.height*k)}catch(e){doc.setDrawColor(200);doc.rect(x,yy,cw,chh)}
-      doc.setFontSize(7.5);doc.setTextColor(110);doc.text(cells[j][1],x,yy+chh+3.5);
+       doc.addImage(c.toDataURL('image/jpeg',.68),'JPEG',x+(cw-c.width*k)/2,yy+(chh-c.height*k)/2,c.width*k,c.height*k)}catch(e){doc.setDrawColor(217,220,226);doc.rect(x,yy,cw,chh)}
+      doc.setFont('Jost','light');doc.setFontSize(7.5);doc.setTextColor(107,111,120);doc.text(cells[j][1],x,yy+chh+3.5);doc.setFont('Jost','normal');
      }
      y+=chh+18;
     }
    }
   }
-  const np=doc.getNumberOfPages(),foot=cfg.foot||'BTLS - Basse Tension Lamberton Solutions';
-  for(let i=1;i<=np;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(120);doc.setFont('helvetica','normal');
-   doc.text(foot,14,290,{maxWidth:160});doc.text(`${i} / ${np}`,196,290,{align:'right'})}
+  T.finish(doc,'Relevé des antennes UAP');
   return doc.output('blob');
  }
 }
@@ -589,10 +579,10 @@ async function exportAll(){
   if(S.code&&navigator.onLine){em('Synchro avant export…');await sync()}
   const missing=[...dlq].length;
   em('Préparation du tableau Excel…');const x=await xlsBlob();
-  em('Préparation du rapport PDF…');const pd=await pdfBlob(true);
+  em('Préparation du rapport PDF…');let pd=null;try{pd=await pdfBlob(true)}catch(e){pd=null}
   em('Préparation de la sauvegarde…');const bk=await backupBlob();
   const JSZip=await loadLib('lib/jszip.min.js','JSZip'),z=new JSZip(),base=fname();
-  z.file(base+'.xlsx',x);z.file(base+'_rapport.pdf',pd);z.file('Sauvegarde_complete_releve_UAP.json',bk);
+  z.file(base+'.xlsx',x);if(pd)z.file(base+'_rapport.pdf',pd);z.file('Sauvegarde_complete_releve_UAP.json',bk);
   const used=new Set(),safe=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9_.-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,60);
   let n=0;
   for(const r of sorted()){

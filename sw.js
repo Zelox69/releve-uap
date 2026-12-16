@@ -1,12 +1,13 @@
 // Cache hors ligne de l'appli de relevé UAP.
 // La page (index.html) est prise sur le réseau quand il y en a, sinon dans le cache.
 // Les librairies et icônes viennent du cache. Changer V à chaque mise à jour.
-const V = 'releve-uap-v17';
+const V = 'releve-uap-v18';
 const FILES = [
   './', './index.html', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png',
   './lib/zxing.min.js', './lib/xlsx.full.min.js',
-  './lib/jspdf.umd.min.js', './lib/jspdf.plugin.autotable.min.js', './lib/jszip.min.js', './lib/zxing-wasm-reader.js', './lib/zxing_reader.wasm'
+  './lib/jspdf.umd.min.js', './lib/jspdf.plugin.autotable.min.js', './lib/jszip.min.js', './lib/zxing-wasm-reader.js', './lib/zxing_reader.wasm',
+  './lib/btls-charte.js', './lib/charte/Jost-Light.ttf', './lib/charte/Jost-Regular.ttf', './lib/charte/Jost-Medium.ttf', './lib/charte/logo-btls.png', './lib/charte/filigrane-btls.png'
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V)
