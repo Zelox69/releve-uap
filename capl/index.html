@@ -192,7 +192,7 @@ button:disabled{opacity:.45;cursor:default}
   <p class="mute" style="margin:0 0 8px">L'export global regroupe tout dans un seul ZIP : tableau Excel, rapport PDF, toutes les photos nommées par repère et la sauvegarde complète. Une fois le ZIP vérifié, tu peux vider le serveur.</p>
   <div class="g2"><button id="b-zip" class="sec">Export global (ZIP)</button><button id="b-purge" style="color:var(--red);border-color:var(--red)">Fin de chantier : vider le serveur</button></div>
   <p id="g-msg" class="mute" role="status"></p>
-  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 6 (SN imprimé, N° matériel DSP à part, synchro)</p>
+  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 7 (voyant bleu CAPL / vert CAPM)</p>
  </details>
 </section>
 
@@ -220,7 +220,7 @@ button:disabled{opacity:.45;cursor:default}
   <div class="g2" style="margin:0;grid-template-columns:minmax(0,1fr) minmax(0,1fr)"><label>Réf. (1P)<input id="f-ref" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ex. CS7762450.01"></label><label>Code (S)<input id="f-rev" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ex. D32605D0035"></label></div>
   <label>N° matériel (étiquette DSP)<input id="f-mat" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ex. DSP1099001"></label>
   <fieldset><legend>État</legend><div class="seg" id="f-etat"></div></fieldset>
-  <fieldset><legend>Voyant de l'équipement</legend><div class="seg" id="f-led"></div><p class="warn" id="led-hint" style="margin:6px 0 0"></p></fieldset>
+  <fieldset><legend id="led-leg">Voyant de l'équipement</legend><div class="seg" id="f-led"></div><p class="warn" id="led-hint" style="margin:6px 0 0"></p></fieldset>
   <label>Commentaire<textarea id="f-com" rows="2"></textarea></label>
   <p id="f-msg"></p>
   <div id="f-conf" hidden><p id="fc-t"></p><div class="g2" style="margin:0"><button type="button" id="fc-no" class="sec">Compléter</button><button type="button" id="fc-yes">Enregistrer quand même</button></div></div>
@@ -237,11 +237,13 @@ button:disabled{opacity:.45;cursor:default}
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ETATS={ok:'Relevé',illisible:'Étiquette illisible',inaccessible:'Inaccessible',absente:'Absent',hs:'Endommagé'};
-const LED={on:'Allumé',clignv:'Clignote vert',clignr:'Clignote rouge',off:'Éteint',clign:'Clignote (couleur à préciser)'};
-const LED_BTN=['on','clignv','clignr','off'];
-const ledKo=r=>r.led==='clign'||r.led==='clignr'||r.led==='off'||r.led==='clignv';
-const ledOrange=r=>r.led==='clignv';
-const ledTxt=r=>r.led?LED[r.led]||r.led:'';
+const LED={on:'Allumé',off:'Éteint',clignv:'Clignote vert',clignr:'Clignote rouge',clign:'Clignote (couleur à préciser)'};
+const LED_BTN=['on','off'];
+/* voyant : bleu sur les CAP L, vert sur les CAP M */
+const ledCol=(mod,rep)=>{const s=String(mod||'')+' '+String(rep||'');return /CAP\s?M|CAPM/i.test(s)?'vert':/CAP\s?L|CAPL/i.test(s)?'bleu':''};
+const ledKo=r=>r.led==='off'||r.led==='clign'||r.led==='clignr'||r.led==='clignv';
+const ledOrange=r=>false;
+const ledTxt=r=>{if(!r.led)return'';const c=ledCol(r.mod,r.rep),C=c?c[0].toUpperCase()+c.slice(1)+' ':'';if(r.led==='on')return C?C+'allumé':'Allumé';if(r.led==='off')return C?C+'éteint':'Éteint';return LED[r.led]||r.led};
 const MODS=['CAP L','CAP M','CAN-TEN','TEN'];
 const modOf=rep=>{const s=String(rep||'').toUpperCase();return /^CAPL/.test(s)?'CAP L':/^CAPM/.test(s)?'CAP M':/^CAN/.test(s)?'CAN-TEN':/^TEN/.test(s)?'TEN':''};
 const LS={get(k,d){try{const v=localStorage.getItem('capl_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('capl_'+k,JSON.stringify(v))}catch(e){}}};
@@ -252,7 +254,8 @@ let idb=null,cfg={site:'',client:'',objectif:0,by:'',foot:''},filt='all',q='',cu
 
 $('#dl-mod').innerHTML=MODS.map(m=>`<option value="${m}">`).join('');
 $('#f-etat').innerHTML=Object.entries(ETATS).map(([k,v])=>`<button type="button" data-v="${k}" class="${k==='ok'?'':'b'}" aria-pressed="false">${v}</button>`).join('');
-$('#f-led').innerHTML=LED_BTN.map(k=>`<button type="button" data-v="${k}" class="${k==='on'?'':k==='clignv'?'o':'b'}" aria-pressed="false">${LED[k]}</button>`).join('');
+$('#f-led').innerHTML=LED_BTN.map(k=>`<button type="button" data-v="${k}" class="${k==='on'?'':'b'}" aria-pressed="false">${LED[k]}</button>`).join('');
+function ledLabels(){const c=ledCol(F('mod').value,F('rep').value);$('#led-leg').textContent=c?`Voyant ${c} de l'équipement`:"Voyant de l'équipement (bleu sur CAPL, vert sur CAPM)";for(const b of $('#f-led').children)b.textContent=b.dataset.v==='on'?(c?`${c[0].toUpperCase()+c.slice(1)} allumé`:'Allumé'):(c?`${c[0].toUpperCase()+c.slice(1)} éteint`:'Éteint')}
 
 /* ---------- stockage local (IndexedDB) ---------- */
 function openDB(){return new Promise((ok,ko)=>{const r=indexedDB.open('releve-capl',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('uap',{keyPath:'id'});d.createObjectStore('photos');d.createObjectStore('kv')};r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)})}
@@ -304,7 +307,7 @@ function render(){
 /* ---------- formulaire ---------- */
 const F=k=>$('#f-'+k);
 const FIELDS=['rep','bat','niv','loc','ten','mod','sn','ref','rev','mat','com'];
-function setLed(v){led=v;for(const b of $('#f-led').children)b.setAttribute('aria-pressed',b.dataset.v===v);$('#led-hint').textContent=v==='clign'?'Ancienne saisie « Clignote » : précise la couleur (vert ou rouge).':''}
+function setLed(v){led=v;ledLabels();for(const b of $('#f-led').children)b.setAttribute('aria-pressed',b.dataset.v===v);$('#led-hint').textContent=v&&!LED_BTN.includes(v)?`Ancienne saisie « ${LED[v]||v} » : choisis allumé ou éteint.`:''}
 function setEtat(v){etat=v;for(const b of $('#f-etat').children)b.setAttribute('aria-pressed',b.dataset.v===v)}
 function openForm(r){
  cur=r?{...r}:null;curBlob=null;delArm=false;
@@ -625,7 +628,7 @@ async function pdfBlob(withPh){
   const pbs=[['Voyant éteint',r=>r.led==='off'],['Voyant clignote rouge',r=>r.led==='clignr'],['Voyant clignote vert',r=>r.led==='clignv'],['Voyant clignote (couleur à préciser)',r=>r.led==='clign'],...Object.entries(ETATS).filter(([k])=>k!=='ok').map(([k,v])=>[v,r=>r.etat===k])].map(([t,f])=>[t,a.filter(f)]).filter(x=>x[1].length);
   const nIss=a.filter(issue).length,nNv=a.filter(r=>isDone(r)&&!r.led&&r.etat!=='absente'&&r.etat!=='inaccessible').length;
   doc.text(`J'ai relevé ${done.length} équipement${pl(done.length)} sur ${tgt} prévu${pl(tgt)}.`,14,66);
-  if(nIss){doc.setTextColor(...R);doc.setFont('helvetica','bold');doc.text(`${nIss} équipement${pl(nIss)} à signaler : voyant éteint ou qui clignote (rouge ou vert), ou équipement non relevé normalement.`,14,72,{maxWidth:182})}
+  if(nIss){doc.setTextColor(...R);doc.setFont('helvetica','bold');doc.text(`${nIss} équipement${pl(nIss)} à signaler : voyant éteint, ou équipement non relevé normalement.`,14,72,{maxWidth:182})}
   else{doc.text('Rien à signaler : aucun voyant en défaut sur les équipements relevés.',14,72)}
   doc.setTextColor(20);doc.setFont('helvetica','normal');
   let yy=80;
@@ -896,7 +899,8 @@ $('#f-save').onclick=()=>submit(false);
 $('#fc-yes').onclick=()=>submit(confNext,true);
 $('#fc-no').onclick=()=>{confHide();const t=confMiss==='led'?['#f-led','#f-led button']:confMiss==='vue'?['#v-cam','#v-cam']:['#f-ten','#f-tenok'];$(t[0]).scrollIntoView({block:'center'});$(t[1]).focus()};
 $('#f-next').onclick=()=>submit(true);
-F('rep').addEventListener('input',()=>{if(!tenEdited)F('ten').value=tenSyn(F('rep').value)});
+F('rep').addEventListener('input',()=>{if(!tenEdited)F('ten').value=tenSyn(F('rep').value);ledLabels()});
+F('mod').addEventListener('input',ledLabels);
 F('ten').addEventListener('input',()=>{tenEdited=true});F('ten').addEventListener('change',()=>{if(F('ten').value.trim())setTenOk(true)});
 F('tenok').onclick=()=>{setTenOk(!tenOk);if(tenOk&&!$('#f-conf').hidden&&confMiss==='ten')confHide()};
 $('#f-etat').onclick=e=>{const b=e.target.closest('button');if(b)setEtat(b.dataset.v)};
