@@ -540,7 +540,7 @@ async function pdfBlob(withPh){
     const cw=40,chh=38,gx=(170-4*cw)/3;let y=56,n=0;
     for(const r of ph){
      n++;emsg(`Ajout des photos… ${n}/${ph.length}`);
-     if(y+chh+14>272){doc.addPage();y=46}
+     if(y+chh+14>270){doc.addPage();y=46}
      doc.setTextColor(36,39,46);doc.setFont('Jost','bold');doc.setFontSize(9.5);doc.text(r.rep||'Sans repère',20,y);
      const flag=[isBad(r)?ETATS[r.etat]:'',ledKo(r)?'Voyant '+ledTxt(r).toLowerCase():''].filter(Boolean).join(' · ');
      if(flag){if(isBad(r)||!ledOrange(r))doc.setTextColor(201,58,34);else doc.setTextColor(214,110,0);doc.setFontSize(9.5);doc.text(flag,190,y,{align:'right'})}
