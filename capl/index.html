@@ -663,11 +663,11 @@ async function pdfBlob(withPh){
   if(withPh){
    const ph=a.filter(r=>r.ph||(r.vu||[]).length);
    if(ph.length){
-    doc.addPage();doc.setFont('Jost','bold');doc.setFontSize(14);doc.setTextColor(31,79,163);doc.text('Photos',20,24);
-    const cw=40,chh=38,gx=(170-4*cw)/3;let y=34,n=0;
+    doc.addPage();doc.setFont('Jost','bold');doc.setFontSize(14);doc.setTextColor(31,79,163);doc.text('Photos',20,46);
+    const cw=40,chh=38,gx=(170-4*cw)/3;let y=56,n=0;
     for(const r of ph){
      n++;emsg(`Ajout des photos… ${n}/${ph.length}`);
-     if(y+chh+14>278){doc.addPage();y=24}
+     if(y+chh+14>272){doc.addPage();y=46}
      doc.setTextColor(36,39,46);doc.setFont('Jost','bold');doc.setFontSize(9.5);doc.text(r.rep||'Sans repère',20,y);
      const flag=[isBad(r)?ETATS[r.etat]:'',alimKo(r)?'Alimentation NOK':'',ledKo(r)?'Voyant '+ledTxt(r).toLowerCase():''].filter(Boolean).join(' · ');
      if(flag){if(niv(r)==='r')doc.setTextColor(201,58,34);else doc.setTextColor(214,110,0);doc.setFontSize(9.5);doc.text(flag,190,y,{align:'right'})}
