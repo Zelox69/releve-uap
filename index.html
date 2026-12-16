@@ -54,7 +54,7 @@ label{display:block;font-size:14px;font-weight:600;color:var(--mute)}label input
 .row b{font-size:17px}.row .l{font-size:14px;color:var(--mute)}
 .row .c{font-size:14px;font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}
 .pill{display:inline-block;font-size:13px;font-weight:700;border-radius:6px;padding:1px 7px;background:var(--okbg);color:var(--link)}
-.pill.bad{background:var(--redbg);color:var(--red)}.pill.g{background:light-dark(#e2f4e7,#12321c);color:light-dark(#17803a,#5fd383)}.pill.todo{background:transparent;border:1px solid var(--line);color:var(--mute)}
+.pill.bad{background:var(--redbg);color:var(--red)}.pill.o{background:light-dark(#fff1dc,#3a2508);color:light-dark(#b85f00,#ffb453)}.row.warn{border-left-color:#e07b00}.pill.todo{background:transparent;border:1px solid var(--line);color:var(--mute)}
 #empty{padding:22px;border:2px dashed var(--line);border-radius:12px;color:var(--mute)}
 
 #exp .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
@@ -88,7 +88,7 @@ fieldset{border:0;padding:0;margin:0}legend{font-size:14px;font-weight:600;color
 .seg button{font-size:15px;min-height:44px}
 .seg button[aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}
 .seg button.b[aria-pressed=true]{background:var(--red);border-color:var(--red)}
-.seg button.g[aria-pressed=true]{background:#1a8f3c;border-color:#1a8f3c;color:#fff}
+.seg button.o[aria-pressed=true]{background:#e07b00;border-color:#e07b00;color:#fff}
 .fa{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
 .fa button{min-height:56px;font-size:17px}
 #f-del{background:transparent;color:var(--red);border-color:var(--red)}#f-reset{background:transparent}#f-rmsg:empty{display:none}
@@ -135,7 +135,7 @@ button:disabled{opacity:.45;cursor:default}
   <button data-f="done" aria-pressed="false">Relevées</button>
   <button data-f="anom" aria-pressed="false">Anomalies</button>
   <button data-f="nrep" aria-pressed="false">À compléter</button>
-  <button data-f="ledko" aria-pressed="false">Voyant éteint / rouge</button>
+  <button data-f="ledko" aria-pressed="false">Voyant à problème</button>
   <button data-f="novue" aria-pressed="false">Sans vue d'ensemble</button>
   <button data-f="tenko" aria-pressed="false">TEN à valider</button>
  </div>
@@ -190,7 +190,7 @@ button:disabled{opacity:.45;cursor:default}
   <p class="mute" style="margin:0 0 8px">L'export global regroupe tout dans un seul ZIP : tableau Excel, rapport PDF, toutes les photos nommées par repère et la sauvegarde complète. Une fois le ZIP vérifié, tu peux vider le serveur.</p>
   <div class="g2"><button id="b-zip" class="sec">Export global (ZIP)</button><button id="b-purge" style="color:var(--red);border-color:var(--red)">Fin de chantier : vider le serveur</button></div>
   <p id="g-msg" class="mute" role="status"></p>
-  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 15 (clignote vert / rouge)</p>
+  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 16 (clignote vert en orange)</p>
  </details>
 </section>
 
@@ -236,7 +236,8 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const ETATS={ok:'Relevée',illisible:'Étiquette illisible',inaccessible:'Inaccessible',absente:'Absente',hs:'Endommagée'};
 const LED={on:'Allumé',clignv:'Clignote vert',clignr:'Clignote rouge',off:'Éteint',clign:'Clignote (couleur à préciser)'};
 const LED_BTN=['on','clignv','clignr','off'];
-const ledKo=r=>r.led==='clign'||r.led==='clignr'||r.led==='off';
+const ledKo=r=>r.led==='clign'||r.led==='clignr'||r.led==='off'||r.led==='clignv';
+const ledOrange=r=>r.led==='clignv';
 const ledTxt=r=>r.led?LED[r.led]||r.led:'';
 const MODS=['UAP 2 9/18/21/26 F-DC','UAP 2 9/18/21/26'];
 const LS={get(k,d){try{const v=localStorage.getItem('uap_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('uap_'+k,JSON.stringify(v))}catch(e){}}};
@@ -247,7 +248,7 @@ let idb=null,cfg={site:'',objectif:100,by:'',foot:''},filt='all',q='',cur=null,c
 
 $('#dl-mod').innerHTML=MODS.map(m=>`<option value="${m}">`).join('');
 $('#f-etat').innerHTML=Object.entries(ETATS).map(([k,v])=>`<button type="button" data-v="${k}" class="${k==='ok'?'':'b'}" aria-pressed="false">${v}</button>`).join('');
-$('#f-led').innerHTML=LED_BTN.map(k=>`<button type="button" data-v="${k}" class="${k==='on'?'':k==='clignv'?'g':'b'}" aria-pressed="false">${LED[k]}</button>`).join('');
+$('#f-led').innerHTML=LED_BTN.map(k=>`<button type="button" data-v="${k}" class="${k==='on'?'':k==='clignv'?'o':'b'}" aria-pressed="false">${LED[k]}</button>`).join('');
 
 /* ---------- stockage local (IndexedDB) ---------- */
 function openDB(){return new Promise((ok,ko)=>{const r=indexedDB.open('releve-uap',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('uap',{keyPath:'id'});d.createObjectStore('photos');d.createObjectStore('kv')};r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)})}
@@ -288,9 +289,9 @@ function render(){
  const qq=q.trim().toLowerCase().replace(/[:\-\s]/g,'');
  const rows=sorted().filter(r=>filt==='all'||(filt==='todo'&&!isDone(r))||(filt==='done'&&isDone(r))||(filt==='anom'&&isBad(r))||(filt==='nrep'&&!r.rep)||(filt==='ledko'&&ledKo(r))||(filt==='tenko'&&tenTodo(r))||(filt==='novue'&&isDone(r)&&r.etat!=='absente'&&r.etat!=='inaccessible'&&!(r.vu||[]).length))
   .filter(r=>!qq||[r.rep,r.bat,r.niv,r.loc,tenOf(r),r.sn,r.ref,r.mac,r.mod,r.com,ledTxt(r)].join(' ').toLowerCase().replace(/[:\-\s]/g,'').includes(qq));
- $('#rows').innerHTML=rows.map(r=>`<button class="row ${isBad(r)?'bad':isDone(r)?'ok':''}" data-id="${esc(r.id)}">
+ $('#rows').innerHTML=rows.map(r=>`<button class="row ${isBad(r)||(ledKo(r)&&!ledOrange(r))?'bad':ledOrange(r)?'warn':isDone(r)?'ok':''}" data-id="${esc(r.id)}">
   <span><b>${esc(r.rep||'Sans repère')}</b><br><span class="l">${esc([where(r),tenOf(r)&&tenOf(r)+(tenTodo(r)?' (à valider)':'')].filter(Boolean).join(' · ')||r.mod||'')}${vn(r)}</span></span>
-  <span class="c">${r.sn?'S/N '+esc(r.sn)+'<br>':''}${r.ref?'Réf. '+esc(r.ref)+'<br>':''}<span class="pill ${isBad(r)?'bad':isDone(r)?'':'todo'}">${isDone(r)?esc(ETATS[r.etat]||r.etat):'À relever'}</span>${r.led?` <span class="pill ${ledKo(r)?'bad':r.led==='clignv'?'g':''}">Voyant ${esc(ledTxt(r).toLowerCase())}</span>`:''}</span></button>`).join('');
+  <span class="c">${r.sn?'S/N '+esc(r.sn)+'<br>':''}${r.ref?'Réf. '+esc(r.ref)+'<br>':''}<span class="pill ${isBad(r)?'bad':isDone(r)?'':'todo'}">${isDone(r)?esc(ETATS[r.etat]||r.etat):'À relever'}</span>${r.led?` <span class="pill ${ledOrange(r)?'o':ledKo(r)?'bad':''}">Voyant ${esc(ledTxt(r).toLowerCase())}</span>`:''}</span></button>`).join('');
  $('#empty').hidden=a.length>0;
  $('#dl-rep').innerHTML=a.filter(r=>!isDone(r)&&r.rep).map(r=>`<option value="${esc(r.rep)}">`).join('');
 }
@@ -507,25 +508,25 @@ async function pdfBlob(withPh){
   doc.setFontSize(11);doc.setTextColor(20);doc.setFont('helvetica','bold');
   doc.text('STMicroelectronics',18,49);doc.text(cfg.site||'-',80,49);doc.text(cfg.by||'BTLS',138,49);
   doc.setFont('helvetica','normal');
-  const pl=n=>n>1?'s':'',RL=[253,232,236],issue=r=>isBad(r)||ledKo(r);
-  const pbs=[['Voyant éteint',r=>r.led==='off'],['Voyant clignote rouge',r=>r.led==='clignr'],['Voyant clignote (couleur à préciser)',r=>r.led==='clign'],...Object.entries(ETATS).filter(([k])=>k!=='ok').map(([k,v])=>[v,r=>r.etat===k])].map(([t,f])=>[t,a.filter(f)]).filter(x=>x[1].length);
+  const pl=n=>n>1?'s':'',RL=[253,232,236],O=[214,110,0],OL=[255,240,218],issue=r=>isBad(r)||ledKo(r),orangeOnly=r=>ledOrange(r)&&!isBad(r);
+  const pbs=[['Voyant éteint',r=>r.led==='off'],['Voyant clignote rouge',r=>r.led==='clignr'],['Voyant clignote vert',r=>r.led==='clignv'],['Voyant clignote (couleur à préciser)',r=>r.led==='clign'],...Object.entries(ETATS).filter(([k])=>k!=='ok').map(([k,v])=>[v,r=>r.etat===k])].map(([t,f])=>[t,a.filter(f)]).filter(x=>x[1].length);
   const nIss=a.filter(issue).length,nNv=a.filter(r=>isDone(r)&&!r.led&&r.etat!=='absente'&&r.etat!=='inaccessible').length;
   doc.text(`J'ai relevé ${done.length} antenne${pl(done.length)} sur ${tgt} prévue${pl(tgt)}.`,14,66);
-  if(nIss){doc.setTextColor(...R);doc.setFont('helvetica','bold');doc.text(`${nIss} antenne${pl(nIss)} à signaler : voyant éteint ou qui clignote rouge, ou antenne non relevée normalement.`,14,72,{maxWidth:182})}
+  if(nIss){doc.setTextColor(...R);doc.setFont('helvetica','bold');doc.text(`${nIss} antenne${pl(nIss)} à signaler : voyant éteint ou qui clignote (rouge ou vert), ou antenne non relevée normalement.`,14,72,{maxWidth:182})}
   else{doc.text('Rien à signaler : toutes les antennes relevées ont un voyant allumé.',14,72)}
   doc.setTextColor(20);doc.setFont('helvetica','normal');
   let yy=80;
   if(pbs.length){
-   doc.autoTable({startY:yy,head:[['À signaler','Nb','Antennes concernées']],body:pbs.map(([t,l])=>[t,l.length,l.map(r=>r.rep||'Sans repère').join(', ')]),theme:'grid',
+   doc.autoTable({startY:yy,head:[['À signaler','Nb','Antennes concernées']],body:pbs.map(([t,l])=>[t,l.length,l.map(r=>r.rep||'Sans repère').join(', ')]),theme:'grid',didParseCell:c=>{if(c.section==='body'&&/clignote vert/.test(c.row.raw[0])){c.cell.styles.textColor=O;c.cell.styles.fillColor=OL;c.cell.styles.lineColor=[240,200,150]}},
     headStyles:{fillColor:R,textColor:255,fontStyle:'bold'},styles:{fontSize:8.5,cellPadding:1.6,textColor:R,fillColor:RL,lineColor:[240,180,190]},columnStyles:{0:{fontStyle:'bold',cellWidth:42},1:{fontStyle:'bold',cellWidth:12,halign:'center'}},margin:{left:14,right:14}});
    yy=doc.lastAutoTable.finalY+4;
   }
   if(nNv){doc.setFontSize(9);doc.setTextColor(110);doc.text(`${nNv} antenne${pl(nNv)} relevée${pl(nNv)} sans état du voyant renseigné.`,14,yy+3);yy+=6;doc.setFontSize(11)}
   const nTv=a.filter(tenTodo).length;if(nTv){doc.setFontSize(9);doc.setTextColor(110);doc.text(`${nTv} TEN pas encore validé${pl(nTv)} sur place (marqué${pl(nTv)} « à valider »).`,14,yy+3);yy+=6;doc.setFontSize(11)}
   const etatRows=[...Object.entries(ETATS).map(([k,v])=>[v,a.filter(r=>r.etat===k).length]),['À relever',a.filter(r=>!isDone(r)).length],...Object.entries(LED).map(([k,v])=>['Voyant '+v.toLowerCase(),a.filter(r=>r.led===k).length])].filter(x=>x[1]);
-  const redRow=t=>/illisible|Inaccessible|Absente|Endommagée|Voyant éteint|clignote rouge|couleur à préciser/.test(t);
+  const redRow=t=>/illisible|Inaccessible|Absente|Endommagée|Voyant éteint|clignote rouge|couleur à préciser/.test(t),orRow=t=>/clignote vert/.test(t);
   doc.autoTable({startY:yy+4,head:[['État','Nombre']],body:etatRows,theme:'grid',headStyles:{fillColor:B},styles:{fontSize:9},margin:{left:14},tableWidth:80,
-   didParseCell:c=>{if(c.section==='body'&&redRow(c.row.raw[0])){c.cell.styles.textColor=R;c.cell.styles.fontStyle='bold';c.cell.styles.fillColor=RL}}});
+   didParseCell:c=>{if(c.section!=='body')return;if(redRow(c.row.raw[0])){c.cell.styles.textColor=R;c.cell.styles.fontStyle='bold';c.cell.styles.fillColor=RL}else if(orRow(c.row.raw[0])){c.cell.styles.textColor=O;c.cell.styles.fontStyle='bold';c.cell.styles.fillColor=OL}}});
   const y1=doc.lastAutoTable.finalY;
   const bys=Object.entries(stats(a)).sort((x,y)=>coll.compare(x[0],y[0])).map(([k,v])=>[k,v.t,v.d,a.filter(r=>(r.bat||'Sans bâtiment')===k&&issue(r)).length]);
   doc.autoTable({startY:yy+4,head:[['Bâtiment','Antennes','Relevées','À signaler']],body:bys,theme:'grid',headStyles:{fillColor:B},styles:{fontSize:9},margin:{left:104},tableWidth:92,
@@ -535,10 +536,11 @@ async function pdfBlob(withPh){
   doc.autoTable({startY:Math.max(y1,doc.lastAutoTable.finalY)+10,head:[['N°','Repère','Bât.','Niv.','Local','TEN','N° de série','Réf. article','État','Voyant']],
    body:a.map((r,i)=>{const l=line(r,i);return[l[0],l[1],l[2],l[3],l[4],tenOf(r)+(tenTodo(r)?' (à valider)':''),l[6],l[7],l[8],l[9]]}),theme:'striped',headStyles:{fillColor:B},styles:{fontSize:7.5,cellPadding:1.4},columnStyles:{0:{cellWidth:8},6:{font:'courier'},7:{font:'courier'}},
    didParseCell:c=>{if(c.section!=='body')return;const r=a[c.row.index];if(!issue(r))return;c.cell.styles.fillColor=RL;
-    if((c.column.index===8&&isBad(r))||(c.column.index===9&&ledKo(r))||c.column.index===1){c.cell.styles.textColor=R;c.cell.styles.fontStyle='bold'}},margin:{left:14,right:14}});
+    if(orangeOnly(r))c.cell.styles.fillColor=OL;
+    if((c.column.index===8&&isBad(r))||(c.column.index===9&&ledKo(r))||c.column.index===1){c.cell.styles.textColor=(c.column.index===9&&ledOrange(r))||(c.column.index===1&&orangeOnly(r))?O:R;c.cell.styles.fontStyle='bold'}},margin:{left:14,right:14}});
   const ar=a.filter(r=>issue(r)||r.com);
   if(ar.length)doc.autoTable({startY:doc.lastAutoTable.finalY+10,head:[['Repère','Emplacement','État','Voyant','Commentaire']],body:ar.map(r=>[r.rep||'',where(r),isDone(r)?ETATS[r.etat]:'À relever',ledTxt(r)||'Non vérifié',r.com||'']),theme:'grid',headStyles:{fillColor:R},styles:{fontSize:8.5},margin:{left:14,right:14},
-   didParseCell:c=>{if(c.section!=='body')return;const r=ar[c.row.index];if((c.column.index===2&&isBad(r))||(c.column.index===3&&ledKo(r))){c.cell.styles.textColor=R;c.cell.styles.fontStyle='bold';c.cell.styles.fillColor=RL}}});
+   didParseCell:c=>{if(c.section!=='body')return;const r=ar[c.row.index];if((c.column.index===2&&isBad(r))||(c.column.index===3&&ledKo(r))){const o=c.column.index===3&&ledOrange(r);c.cell.styles.textColor=o?O:R;c.cell.styles.fontStyle='bold';c.cell.styles.fillColor=o?OL:RL}}});
   if(withPh){
    const ph=a.filter(r=>r.ph||(r.vu||[]).length);
    if(ph.length){
@@ -549,7 +551,7 @@ async function pdfBlob(withPh){
      if(y+chh+14>282){doc.addPage();y=18}
      doc.setTextColor(20);doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.text(r.rep||'Sans repère',14,y);
      const flag=[isBad(r)?ETATS[r.etat]:'',ledKo(r)?'Voyant '+ledTxt(r).toLowerCase():''].filter(Boolean).join(' · ');
-     if(flag){doc.setTextColor(228,0,43);doc.setFontSize(9.5);doc.text(flag,196,y,{align:'right'})}
+     if(flag){if(isBad(r)||!ledOrange(r))doc.setTextColor(228,0,43);else doc.setTextColor(214,110,0);doc.setFontSize(9.5);doc.text(flag,196,y,{align:'right'})}
      doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(90);doc.text([where(r),tenOf(r),r.sn?'S/N '+r.sn:'',r.ref?'Réf. '+r.ref+(r.rev?' rév. '+r.rev:''):'',r.led&&!ledKo(r)?'Voyant '+ledTxt(r).toLowerCase():''].filter(Boolean).join('     '),14,y+4.5,{maxWidth:182});
      const cells=[...(r.ph?[[r.id,'Étiquette']]:[]),...(r.vu||[]).map(k=>[k,"Vue d'ensemble"])];
      for(let j=0;j<cells.length&&j<4;j++){
