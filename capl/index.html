@@ -135,7 +135,7 @@ button:disabled{opacity:.45;cursor:default}
   <button data-f="done" aria-pressed="false">Relevés</button>
   <button data-f="anom" aria-pressed="false">Anomalies</button>
   <button data-f="nrep" aria-pressed="false">À compléter</button>
-  <button data-f="ledko" aria-pressed="false">Voyant à problème</button>
+  <button data-f="ledko" aria-pressed="false">Voyant ou alim. à problème</button>
   <button data-f="novue" aria-pressed="false">Sans vue d'ensemble</button>
    </div>
  <div id="rows"></div>
@@ -192,7 +192,7 @@ button:disabled{opacity:.45;cursor:default}
   <p class="mute" style="margin:0 0 8px">L'export global regroupe tout dans un seul ZIP : tableau Excel, rapport PDF, toutes les photos nommées par repère et la sauvegarde complète. Une fois le ZIP vérifié, tu peux vider le serveur.</p>
   <div class="g2"><button id="b-zip" class="sec">Export global (ZIP)</button><button id="b-purge" style="color:var(--red);border-color:var(--red)">Fin de chantier : vider le serveur</button></div>
   <p id="g-msg" class="mute" role="status"></p>
-  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 7 (voyant bleu CAPL / vert CAPM)</p>
+  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 8 (alimentation OK / NOK)</p>
  </details>
 </section>
 
@@ -221,6 +221,7 @@ button:disabled{opacity:.45;cursor:default}
   <label>N° matériel (étiquette DSP)<input id="f-mat" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ex. DSP1099001"></label>
   <fieldset><legend>État</legend><div class="seg" id="f-etat"></div></fieldset>
   <fieldset><legend id="led-leg">Voyant de l'équipement</legend><div class="seg" id="f-led"></div><p class="warn" id="led-hint" style="margin:6px 0 0"></p></fieldset>
+  <fieldset><legend>Alimentation</legend><div class="seg" id="f-alim"><button type="button" data-v="ok" aria-pressed="false">Alimentation OK</button><button type="button" data-v="nok" class="b" aria-pressed="false">Alimentation NOK</button></div></fieldset>
   <label>Commentaire<textarea id="f-com" rows="2"></textarea></label>
   <p id="f-msg"></p>
   <div id="f-conf" hidden><p id="fc-t"></p><div class="g2" style="margin:0"><button type="button" id="fc-no" class="sec">Compléter</button><button type="button" id="fc-yes">Enregistrer quand même</button></div></div>
@@ -250,6 +251,10 @@ const LS={get(k,d){try{const v=localStorage.getItem('capl_'+k);return v?JSON.par
 const coll=new Intl.Collator('fr',{numeric:true,sensitivity:'base'});
 const items=new Map(),purl=new Map();
 const VMAX=3;let vues=[],vDel=[],led='';
+let alim='';
+const alimKo=r=>r.alim==='nok',alimTxt=r=>r.alim==='ok'?'OK':r.alim==='nok'?'NOK':'';
+const pbOf=r=>ledKo(r)||alimKo(r);
+function setAlim(v){alim=v;for(const b of $('#f-alim').children)b.setAttribute('aria-pressed',b.dataset.v===v)}
 let idb=null,cfg={site:'',client:'',objectif:0,by:'',foot:''},filt='all',q='',cur=null,curBlob=null,curUrl='',etat='ok',delArm=false,ready=null;
 
 $('#dl-mod').innerHTML=MODS.map(m=>`<option value="${m}">`).join('');
@@ -295,11 +300,11 @@ function render(){
  $('#s-anom').textContent=bad?`${bad} anomalie${bad>1?'s':''}`:'';$('#s-anom').className=bad?'r':'';
  $('#h-site').textContent=[cfg.client,cfg.site].filter(Boolean).join(' · ')||'Site à renseigner dans les réglages';
  const qq=q.trim().toLowerCase().replace(/[:\-\s]/g,'');
- const rows=sorted().filter(r=>filt==='all'||(filt==='todo'&&!isDone(r))||(filt==='done'&&isDone(r))||(filt==='anom'&&isBad(r))||(filt==='nrep'&&!r.rep)||(filt==='ledko'&&ledKo(r))||(filt==='tenko'&&tenTodo(r))||(filt==='novue'&&isDone(r)&&r.etat!=='absente'&&r.etat!=='inaccessible'&&!(r.vu||[]).length))
+ const rows=sorted().filter(r=>filt==='all'||(filt==='todo'&&!isDone(r))||(filt==='done'&&isDone(r))||(filt==='anom'&&isBad(r))||(filt==='nrep'&&!r.rep)||(filt==='ledko'&&pbOf(r))||(filt==='tenko'&&tenTodo(r))||(filt==='novue'&&isDone(r)&&r.etat!=='absente'&&r.etat!=='inaccessible'&&!(r.vu||[]).length))
   .filter(r=>!qq||[r.rep,r.bat,r.niv,r.loc,tenOf(r),r.sn,r.ref,r.mat,r.mac,r.mod,r.com,ledTxt(r)].join(' ').toLowerCase().replace(/[:\-\s]/g,'').includes(qq));
- $('#rows').innerHTML=rows.map(r=>`<button class="row ${isBad(r)||(ledKo(r)&&!ledOrange(r))?'bad':ledOrange(r)?'or':isDone(r)?'ok':''}" data-id="${esc(r.id)}">
+ $('#rows').innerHTML=rows.map(r=>`<button class="row ${isBad(r)||alimKo(r)||(ledKo(r)&&!ledOrange(r))?'bad':ledOrange(r)?'or':isDone(r)?'ok':''}" data-id="${esc(r.id)}">
   <span><b>${esc(r.rep||'Sans repère')}</b><br><span class="l">${esc([where(r),tenOf(r)&&tenOf(r)+(tenTodo(r)?' (à valider)':'')].filter(Boolean).join(' · ')||r.mod||'')}${vn(r)}</span></span>
-  <span class="c">${r.sn?'S/N '+esc(r.sn)+'<br>':r.snRap?'<span class="l">Rapport '+esc(r.snRap)+'</span><br>':''}<span class="pill ${isBad(r)?'bad':isDone(r)?'':'todo'}">${isDone(r)?esc(ETATS[r.etat]||r.etat):'À relever'}</span>${r.led?` <span class="pill ${ledOrange(r)?'o':ledKo(r)?'bad':''}">Voyant ${esc(ledTxt(r).toLowerCase())}</span>`:''}</span></button>`).join('');
+  <span class="c">${r.sn?'S/N '+esc(r.sn)+'<br>':r.snRap?'<span class="l">Rapport '+esc(r.snRap)+'</span><br>':''}<span class="pill ${isBad(r)?'bad':isDone(r)?'':'todo'}">${isDone(r)?esc(ETATS[r.etat]||r.etat):'À relever'}</span>${r.led?` <span class="pill ${ledOrange(r)?'o':ledKo(r)?'bad':''}">Voyant ${esc(ledTxt(r).toLowerCase())}</span>`:''}${r.alim?` <span class="pill ${alimKo(r)?'bad':''}">Alim. ${alimTxt(r)}</span>`:''}</span></button>`).join('');
  $('#empty').hidden=a.length>0;
  $('#dl-rep').innerHTML=a.filter(r=>!isDone(r)&&r.rep).map(r=>`<option value="${esc(r.rep)}">`).join('');
 }
@@ -313,7 +318,7 @@ function openForm(r){
  cur=r?{...r}:null;curBlob=null;delArm=false;
  const last=LS.get('last',{}),base=r||{bat:last.bat,niv:last.niv,mod:last.mod};
  FIELDS.forEach(k=>F(k).value=base[k]||'');F('ten').placeholder='Selon le synoptique';F('ten').value=(r&&r.ten)||tenSyn(base.rep);tenEdited=!!(r&&r.ten);setTenOk(!!(r&&r.tenOk));
- setEtat(r&&r.etat?r.etat:'ok');setLed(r&&r.led||'');
+ setEtat(r&&r.etat?r.etat:'ok');setLed(r&&r.led||'');setAlim(r&&r.alim||'');
  $('#f-title').textContent=r?(r.rep||'Équipement'):'Nouvel équipement';
  F('img').hidden=true;if(r&&r.ph)phUrl(r.id).then(u=>{if(u&&cur&&cur.id===r.id&&!curBlob){F('img').src=u;F('img').hidden=false}}).catch(()=>{});
  $('#chips').innerHTML='';$('#scanmsg').textContent='';$('#f-msg').textContent='';
@@ -347,7 +352,7 @@ function collect(){
  FIELDS.forEach(k=>r[k]=F(k).value.trim());
  r.sn=r.sn.toUpperCase();r.ref=r.ref.toUpperCase();r.rev=r.rev.toUpperCase();r.mat=r.mat.toUpperCase();r.ten=r.ten.toUpperCase();r.tenOk=tenOk;
  if(!r.rep&&!r.sn){$('#f-msg').textContent='Mets au moins un repère ou un N° de série.';return null}
- if(!r.mod)r.mod=modOf(r.rep);r.etat=etat;r.led=led;r.id=r.id||'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+ if(!r.mod)r.mod=modOf(r.rep);r.etat=etat;r.led=led;r.alim=alim;r.id=r.id||'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
  r.at=cur&&cur.at&&isDone(cur)?cur.at:Date.now();r.maj=Date.now();
  r.by=cfg.by||'';
  LS.set('last',{});
@@ -359,9 +364,9 @@ let confNext=false,confMiss='led',resetArm=false;
 const confHide=()=>{$('#f-conf').hidden=true};
 async function submit(next,force){
  const r=collect();if(!r)return;
- const skip=r.etat==='absente'||r.etat==='inaccessible',nl=!skip&&(!r.led||r.led==='clign'),nvu=!skip&&!vues.length,nt=false;
- if(!force&&(nl||nvu||nt)){confNext=next;confMiss=nl?'led':nvu?'vue':'ten';
-  const it=[nl&&(r.led==='clign'?'couleur du clignotement à préciser':'voyant non renseigné'),nvu&&"pas de photo de vue d'ensemble",nt&&'TEN non validé'].filter(Boolean);
+ const skip=r.etat==='absente'||r.etat==='inaccessible',nl=!skip&&(!r.led||r.led==='clign'),nvu=!skip&&!vues.length,nt=false,na=!skip&&!r.alim;
+ if(!force&&(nl||na||nvu||nt)){confNext=next;confMiss=nl?'led':na?'alim':nvu?'vue':'ten';
+  const it=[nl&&(r.led==='clign'?'couleur du clignotement à préciser':'voyant non renseigné'),na&&'alimentation non renseignée',nvu&&"pas de photo de vue d'ensemble",nt&&'TEN non validé'].filter(Boolean);
   $('#fc-t').textContent='Il manque : '+it.join(', ')+'. Enregistrer quand même ?';$('#f-conf').hidden=false;$('#f-conf').scrollIntoView({block:'center'});return}
  confHide();
  const blob=curBlob;if(blob){r.ph=1;r.phv=Date.now()}
@@ -586,9 +591,9 @@ $('#r-share').onclick=async()=>{if(!ready)return;try{await navigator.share({file
 
 const fname=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return`Releve_CAPL${cfg.site?'_'+cfg.site.replace(/[^\w-]+/g,'_'):''}_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`};
 const fdate=t=>t?new Date(t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'';
-const COLS=['N°','Repère','Site / bâtiment','Niveau','Emplacement','Modèle','N° de série','S/N du rapport','Réf. (1P)','Code (S)','N° matériel','État','Voyant','TEN · port','Commentaire','Date du relevé','Relevé par',"Photos d'ensemble"];
-const line=(r,i)=>[i+1,r.rep||'',r.bat||'',r.niv||'',r.loc||'',r.mod||'',r.sn||'',r.snRap?(r.snRap+(r.sn&&r.sn.toUpperCase()!==r.snRap.toUpperCase()?' (différent)':'')):'',r.ref||r.mac||'',r.rev||'',r.mat||'',isDone(r)?ETATS[r.etat]||r.etat:'À relever',ledTxt(r)||'Non vérifié',tenOf(r),r.com||'',fdate(isDone(r)&&r.at),r.by||'',(r.vu||[]).length];
-function tens(a){const m={};for(const r of a){const k=tenKey(r)||'TEN non défini';m[k]=m[k]||{t:0,d:0,b:0};m[k].t++;if(isDone(r))m[k].d++;if(isBad(r)||ledKo(r))m[k].b++}return Object.entries(m).sort((x,y)=>coll.compare(x[0],y[0]))}
+const COLS=['N°','Repère','Site / bâtiment','Niveau','Emplacement','Modèle','N° de série','S/N du rapport','Réf. (1P)','Code (S)','N° matériel','État','Voyant','Alimentation','TEN · port','Commentaire','Date du relevé','Relevé par',"Photos d'ensemble"];
+const line=(r,i)=>[i+1,r.rep||'',r.bat||'',r.niv||'',r.loc||'',r.mod||'',r.sn||'',r.snRap?(r.snRap+(r.sn&&r.sn.toUpperCase()!==r.snRap.toUpperCase()?' (différent)':'')):'',r.ref||r.mac||'',r.rev||'',r.mat||'',isDone(r)?ETATS[r.etat]||r.etat:'À relever',ledTxt(r)||'Non vérifié',alimTxt(r)||'Non vérifiée',tenOf(r),r.com||'',fdate(isDone(r)&&r.at),r.by||'',(r.vu||[]).length];
+function tens(a){const m={};for(const r of a){const k=tenKey(r)||'TEN non défini';m[k]=m[k]||{t:0,d:0,b:0};m[k].t++;if(isDone(r))m[k].d++;if(isBad(r)||pbOf(r))m[k].b++}return Object.entries(m).sort((x,y)=>coll.compare(x[0],y[0]))}
 function stats(a){const by={};for(const r of a){const k=r.bat||'Sans site';by[k]=by[k]||{t:0,d:0,b:0};by[k].t++;if(isDone(r))by[k].d++;if(isBad(r))by[k].b++}return by}
 async function xls(){
  emsg('Préparation du tableau…');$('#ready').hidden=true;
@@ -598,10 +603,10 @@ async function xlsBlob(){
  {
   const X=await loadLib('../lib/xlsx.full.min.js','XLSX');
   const a=sorted(),wb=X.utils.book_new();
-  const ws=X.utils.aoa_to_sheet([COLS,...a.map(line)]);ws['!cols']=[5,14,22,8,40,10,18,22,16,16,14,16,12,22,40,16,14,10].map(w=>({wch:w}));ws['!autofilter']={ref:ws['!ref']};
+  const ws=X.utils.aoa_to_sheet([COLS,...a.map(line)]);ws['!cols']=[5,14,22,8,40,10,18,22,16,16,14,16,12,12,22,40,16,14,10].map(w=>({wch:w}));ws['!autofilter']={ref:ws['!ref']};
   X.utils.book_append_sheet(wb,ws,'Relevé');
   const by=stats(a),done=a.filter(isDone).length;
-  const syn=[['Relevé des CAPL / CAPM / TEN'+(cfg.site?' — '+cfg.site:'')],['Client',cfg.client||''],['Date',new Date().toLocaleDateString('fr-FR')],['Prévues',Math.max(+cfg.objectif||0,a.length)],['Relevées',done],[],['État','Nombre'],...Object.entries(ETATS).map(([k,v])=>[v,a.filter(r=>r.etat===k).length]),['À relever',a.filter(r=>!isDone(r)).length],[],['Voyant','Nombre'],...Object.entries(LED).map(([k,v])=>[v,a.filter(r=>r.led===k).length]),['Non vérifié',a.filter(r=>!r.led).length],[],['TEN','Local technique','Équipements','Relevés'],...tens(a).map(([k,v])=>[k,tenLoc(k),v.t,v.d]),[],['Site / bâtiment','Équipements','Relevés','Anomalies'],...Object.entries(by).sort((x,y)=>coll.compare(x[0],y[0])).map(([k,v])=>[k,v.t,v.d,v.b])];
+  const syn=[['Relevé des CAPL / CAPM / TEN'+(cfg.site?' — '+cfg.site:'')],['Client',cfg.client||''],['Date',new Date().toLocaleDateString('fr-FR')],['Prévues',Math.max(+cfg.objectif||0,a.length)],['Relevées',done],[],['État','Nombre'],...Object.entries(ETATS).map(([k,v])=>[v,a.filter(r=>r.etat===k).length]),['À relever',a.filter(r=>!isDone(r)).length],[],['Voyant','Nombre'],...Object.entries(LED).map(([k,v])=>[v,a.filter(r=>r.led===k).length]),['Non vérifié',a.filter(r=>!r.led).length],[],['Alimentation','Nombre'],['OK',a.filter(r=>r.alim==='ok').length],['NOK',a.filter(alimKo).length],['Non vérifiée',a.filter(r=>!r.alim).length],[],['TEN','Local technique','Équipements','Relevés'],...tens(a).map(([k,v])=>[k,tenLoc(k),v.t,v.d]),[],['Site / bâtiment','Équipements','Relevés','Anomalies'],...Object.entries(by).sort((x,y)=>coll.compare(x[0],y[0])).map(([k,v])=>[k,v.t,v.d,v.b])];
   const s2=X.utils.aoa_to_sheet(syn);s2['!cols']=[{wch:34},{wch:34},{wch:10},{wch:10}];X.utils.book_append_sheet(wb,s2,'Synthèse');
   return new Blob([X.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
  }
@@ -624,11 +629,11 @@ async function pdfBlob(withPh){
   doc.setFontSize(11);doc.setTextColor(20);doc.setFont('helvetica','bold');
   doc.text(cfg.client||'-',18,49,{maxWidth:58});doc.text(cfg.site||'-',80,49,{maxWidth:56});doc.text(cfg.by||'BTLS',138,49);
   doc.setFont('helvetica','normal');
-  const pl=n=>n>1?'s':'',RL=[253,232,236],O=[214,110,0],OL=[255,240,218],issue=r=>isBad(r)||ledKo(r),orangeOnly=r=>ledOrange(r)&&!isBad(r);
-  const pbs=[['Voyant éteint',r=>r.led==='off'],['Voyant clignote rouge',r=>r.led==='clignr'],['Voyant clignote vert',r=>r.led==='clignv'],['Voyant clignote (couleur à préciser)',r=>r.led==='clign'],...Object.entries(ETATS).filter(([k])=>k!=='ok').map(([k,v])=>[v,r=>r.etat===k])].map(([t,f])=>[t,a.filter(f)]).filter(x=>x[1].length);
+  const pl=n=>n>1?'s':'',RL=[253,232,236],O=[214,110,0],OL=[255,240,218],issue=r=>isBad(r)||pbOf(r),orangeOnly=r=>ledOrange(r)&&!isBad(r);
+  const pbs=[['Alimentation NOK',alimKo],['Voyant éteint',r=>r.led==='off'],['Voyant clignote rouge',r=>r.led==='clignr'],['Voyant clignote vert',r=>r.led==='clignv'],['Voyant clignote (couleur à préciser)',r=>r.led==='clign'],...Object.entries(ETATS).filter(([k])=>k!=='ok').map(([k,v])=>[v,r=>r.etat===k])].map(([t,f])=>[t,a.filter(f)]).filter(x=>x[1].length);
   const nIss=a.filter(issue).length,nNv=a.filter(r=>isDone(r)&&!r.led&&r.etat!=='absente'&&r.etat!=='inaccessible').length;
   doc.text(`J'ai relevé ${done.length} équipement${pl(done.length)} sur ${tgt} prévu${pl(tgt)}.`,14,66);
-  if(nIss){doc.setTextColor(...R);doc.setFont('helvetica','bold');doc.text(`${nIss} équipement${pl(nIss)} à signaler : voyant éteint, ou équipement non relevé normalement.`,14,72,{maxWidth:182})}
+  if(nIss){doc.setTextColor(...R);doc.setFont('helvetica','bold');doc.text(`${nIss} équipement${pl(nIss)} à signaler : alimentation NOK, voyant éteint, ou équipement non relevé normalement.`,14,72,{maxWidth:182})}
   else{doc.text('Rien à signaler : aucun voyant en défaut sur les équipements relevés.',14,72)}
   doc.setTextColor(20);doc.setFont('helvetica','normal');
   let yy=80;
@@ -639,8 +644,8 @@ async function pdfBlob(withPh){
   }
   if(nNv){doc.setFontSize(9);doc.setTextColor(110);doc.text(`${nNv} équipement${pl(nNv)} relevé${pl(nNv)} sans état du voyant renseigné.`,14,yy+3);yy+=6;doc.setFontSize(11)}
   const nTv=a.filter(tenTodo).length;if(nTv){doc.setFontSize(9);doc.setTextColor(110);doc.text(`${nTv} TEN pas encore validé${pl(nTv)} sur place (marqué${pl(nTv)} « à valider »).`,14,yy+3);yy+=6;doc.setFontSize(11)}
-  const etatRows=[...Object.entries(ETATS).map(([k,v])=>[v,a.filter(r=>r.etat===k).length]),['À relever',a.filter(r=>!isDone(r)).length],...Object.entries(LED).map(([k,v])=>['Voyant '+v.toLowerCase(),a.filter(r=>r.led===k).length])].filter(x=>x[1]);
-  const redRow=t=>/illisible|Inaccessible|Absent|Endommagé|Voyant éteint|clignote rouge|couleur à préciser/.test(t),orRow=t=>/clignote vert/.test(t);
+  const etatRows=[...Object.entries(ETATS).map(([k,v])=>[v,a.filter(r=>r.etat===k).length]),['À relever',a.filter(r=>!isDone(r)).length],...Object.entries(LED).map(([k,v])=>['Voyant '+v.toLowerCase(),a.filter(r=>r.led===k).length]),['Alimentation OK',a.filter(r=>r.alim==='ok').length],['Alimentation NOK',a.filter(alimKo).length]].filter(x=>x[1]);
+  const redRow=t=>/illisible|Inaccessible|Absent|Endommagé|Voyant éteint|Alimentation NOK|clignote rouge|couleur à préciser/.test(t),orRow=t=>/clignote vert/.test(t);
   doc.autoTable({startY:yy+4,head:[['État','Nombre']],body:etatRows,theme:'grid',headStyles:{fillColor:B},styles:{fontSize:9},margin:{left:14},tableWidth:80,
    didParseCell:c=>{if(c.section!=='body')return;if(redRow(c.row.raw[0])){c.cell.styles.textColor=R;c.cell.styles.fontStyle='bold';c.cell.styles.fillColor=RL}else if(orRow(c.row.raw[0])){c.cell.styles.textColor=O;c.cell.styles.fontStyle='bold';c.cell.styles.fillColor=OL}}});
   const y1=doc.lastAutoTable.finalY;
@@ -649,14 +654,14 @@ async function pdfBlob(withPh){
    didParseCell:c=>{if(c.section==='body'&&c.column.index===3&&+c.cell.raw>0){c.cell.styles.textColor=R;c.cell.styles.fontStyle='bold';c.cell.styles.fillColor=RL}}});
   doc.autoTable({startY:doc.lastAutoTable.finalY+4,head:[['TEN','Équip.','Relevés','À signaler']],body:tens(a).map(([k,v])=>[k,v.t,v.d,v.b]),theme:'grid',headStyles:{fillColor:B},styles:{fontSize:9},margin:{left:104},tableWidth:92,
    didParseCell:c=>{if(c.section==='body'&&c.column.index===3&&+c.cell.raw>0){c.cell.styles.textColor=R;c.cell.styles.fontStyle='bold';c.cell.styles.fillColor=RL}}});
-  doc.autoTable({startY:Math.max(y1,doc.lastAutoTable.finalY)+10,head:[['N°','Repère','Site','Niv.','Emplacement','TEN · port','N° de série','Réf. (1P)','État','Voyant']],
-   body:a.map((r,i)=>{const l=line(r,i);return[l[0],l[1],l[2],l[3],l[4],tenOf(r)+(tenTodo(r)?' (à valider)':''),l[6],l[8],l[11],l[12]]}),theme:'striped',headStyles:{fillColor:B},styles:{fontSize:7.5,cellPadding:1.4},columnStyles:{0:{cellWidth:8},6:{font:'courier'},7:{font:'courier'}},
+  doc.autoTable({startY:Math.max(y1,doc.lastAutoTable.finalY)+10,head:[['N°','Repère','Site','Niv.','Emplacement','TEN · port','N° de série','Réf. (1P)','État','Voyant','Alim.']],
+   body:a.map((r,i)=>{const l=line(r,i);return[l[0],l[1],l[2],l[3],l[4],tenOf(r)+(tenTodo(r)?' (à valider)':''),l[6],l[8],l[11],l[12],l[13]]}),theme:'striped',headStyles:{fillColor:B},styles:{fontSize:7.5,cellPadding:1.4},columnStyles:{0:{cellWidth:8},6:{font:'courier'},7:{font:'courier'}},
    didParseCell:c=>{if(c.section!=='body')return;const r=a[c.row.index];if(!issue(r))return;c.cell.styles.fillColor=RL;
     if(orangeOnly(r))c.cell.styles.fillColor=OL;
-    if((c.column.index===8&&isBad(r))||(c.column.index===9&&ledKo(r))||c.column.index===1){c.cell.styles.textColor=(c.column.index===9&&ledOrange(r))||(c.column.index===1&&orangeOnly(r))?O:R;c.cell.styles.fontStyle='bold'}},margin:{left:14,right:14}});
+    if((c.column.index===8&&isBad(r))||(c.column.index===9&&ledKo(r))||(c.column.index===10&&alimKo(r))||c.column.index===1){c.cell.styles.textColor=(c.column.index===9&&ledOrange(r))||(c.column.index===1&&orangeOnly(r))?O:R;c.cell.styles.fontStyle='bold'}},margin:{left:14,right:14}});
   const ar=a.filter(r=>issue(r)||r.com);
-  if(ar.length)doc.autoTable({startY:doc.lastAutoTable.finalY+10,head:[['Repère','Emplacement','État','Voyant','Commentaire']],body:ar.map(r=>[r.rep||'',where(r),isDone(r)?ETATS[r.etat]:'À relever',ledTxt(r)||'Non vérifié',r.com||'']),theme:'grid',headStyles:{fillColor:R},styles:{fontSize:8.5},margin:{left:14,right:14},
-   didParseCell:c=>{if(c.section!=='body')return;const r=ar[c.row.index];if((c.column.index===2&&isBad(r))||(c.column.index===3&&ledKo(r))){const o=c.column.index===3&&ledOrange(r);c.cell.styles.textColor=o?O:R;c.cell.styles.fontStyle='bold';c.cell.styles.fillColor=o?OL:RL}}});
+  if(ar.length)doc.autoTable({startY:doc.lastAutoTable.finalY+10,head:[['Repère','Emplacement','État','Voyant','Alim.','Commentaire']],body:ar.map(r=>[r.rep||'',where(r),isDone(r)?ETATS[r.etat]:'À relever',ledTxt(r)||'Non vérifié',alimTxt(r)||'-',r.com||'']),theme:'grid',headStyles:{fillColor:R},styles:{fontSize:8.5},margin:{left:14,right:14},
+   didParseCell:c=>{if(c.section!=='body')return;const r=ar[c.row.index];if((c.column.index===2&&isBad(r))||(c.column.index===3&&ledKo(r))||(c.column.index===4&&alimKo(r))){const o=c.column.index===3&&ledOrange(r);c.cell.styles.textColor=o?O:R;c.cell.styles.fontStyle='bold';c.cell.styles.fillColor=o?OL:RL}}});
   if(withPh){
    const ph=a.filter(r=>r.ph||(r.vu||[]).length);
    if(ph.length){
@@ -666,9 +671,9 @@ async function pdfBlob(withPh){
      n++;emsg(`Ajout des photos… ${n}/${ph.length}`);
      if(y+chh+14>282){doc.addPage();y=18}
      doc.setTextColor(20);doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.text(r.rep||'Sans repère',14,y);
-     const flag=[isBad(r)?ETATS[r.etat]:'',ledKo(r)?'Voyant '+ledTxt(r).toLowerCase():''].filter(Boolean).join(' · ');
+     const flag=[isBad(r)?ETATS[r.etat]:'',alimKo(r)?'Alimentation NOK':'',ledKo(r)?'Voyant '+ledTxt(r).toLowerCase():''].filter(Boolean).join(' · ');
      if(flag){if(isBad(r)||!ledOrange(r))doc.setTextColor(228,0,43);else doc.setTextColor(214,110,0);doc.setFontSize(9.5);doc.text(flag,196,y,{align:'right'})}
-     doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(90);doc.text([where(r),tenOf(r),r.sn?'S/N '+r.sn:'',r.ref?'Réf. '+r.ref:'',r.rev?'(S) '+r.rev:'',r.led&&!ledKo(r)?'Voyant '+ledTxt(r).toLowerCase():''].filter(Boolean).join('     '),14,y+4.5,{maxWidth:182});
+     doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(90);doc.text([where(r),tenOf(r),r.sn?'S/N '+r.sn:'',r.ref?'Réf. '+r.ref:'',r.rev?'(S) '+r.rev:'',r.led&&!ledKo(r)?'Voyant '+ledTxt(r).toLowerCase():'',r.alim==='ok'?'Alim. OK':''].filter(Boolean).join('     '),14,y+4.5,{maxWidth:182});
      const cells=[...(r.ph?[[r.id,'Étiquette']]:[]),...(r.vu||[]).map(k=>[k,"Vue d'ensemble"])];
      for(let j=0;j<cells.length&&j<4;j++){
       const x=14+j*(cw+gx),yy=y+7;
@@ -897,13 +902,14 @@ $('#cam').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
 $('#f-close').onclick=closeForm;
 $('#f-save').onclick=()=>submit(false);
 $('#fc-yes').onclick=()=>submit(confNext,true);
-$('#fc-no').onclick=()=>{confHide();const t=confMiss==='led'?['#f-led','#f-led button']:confMiss==='vue'?['#v-cam','#v-cam']:['#f-ten','#f-tenok'];$(t[0]).scrollIntoView({block:'center'});$(t[1]).focus()};
+$('#fc-no').onclick=()=>{confHide();const t=confMiss==='led'?['#f-led','#f-led button']:confMiss==='alim'?['#f-alim','#f-alim button']:confMiss==='vue'?['#v-cam','#v-cam']:['#f-ten','#f-tenok'];$(t[0]).scrollIntoView({block:'center'});$(t[1]).focus()};
 $('#f-next').onclick=()=>submit(true);
 F('rep').addEventListener('input',()=>{if(!tenEdited)F('ten').value=tenSyn(F('rep').value);ledLabels()});
 F('mod').addEventListener('input',ledLabels);
 F('ten').addEventListener('input',()=>{tenEdited=true});F('ten').addEventListener('change',()=>{if(F('ten').value.trim())setTenOk(true)});
 F('tenok').onclick=()=>{setTenOk(!tenOk);if(tenOk&&!$('#f-conf').hidden&&confMiss==='ten')confHide()};
 $('#f-etat').onclick=e=>{const b=e.target.closest('button');if(b)setEtat(b.dataset.v)};
+$('#f-alim').onclick=e=>{const b=e.target.closest('button');if(b){setAlim(alim===b.dataset.v?'':b.dataset.v);if(alim)confHide()}};
 $('#f-led').onclick=e=>{const b=e.target.closest('button');if(b){setLed(led===b.dataset.v?'':b.dataset.v);if(led)confHide()}};
 $('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const c=$('#chips').codes[+b.dataset.i];if(b.dataset.t==='ref')F('ref').value=c.toUpperCase();else F('sn').value=c.toUpperCase().replace(/^S\/?N[:\s]*/,'');dupCheck()};
 F('sn').oninput=dupCheck;F('rep').onchange=adoptRep;
