@@ -190,7 +190,7 @@ button:disabled{opacity:.45;cursor:default}
   <p class="mute" style="margin:0 0 8px">L'export global regroupe tout dans un seul ZIP : tableau Excel, rapport PDF, toutes les photos nommées par repère et la sauvegarde complète. Une fois le ZIP vérifié, tu peux vider le serveur.</p>
   <div class="g2"><button id="b-zip" class="sec">Export global (ZIP)</button><button id="b-purge" style="color:var(--red);border-color:var(--red)">Fin de chantier : vider le serveur</button></div>
   <p id="g-msg" class="mute" role="status"></p>
-  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 17 (correctif liste)</p>
+  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 18 (page photos du rapport corrigée)</p>
  </details>
 </section>
 
@@ -540,19 +540,21 @@ async function pdfBlob(withPh){
     const cw=40,chh=38,gx=(170-4*cw)/3;let y=56,n=0;
     for(const r of ph){
      n++;emsg(`Ajout des photos… ${n}/${ph.length}`);
-     if(y+chh+14>270){doc.addPage();y=46}
+     doc.setFont('Jost','normal');doc.setFontSize(8);
+     const info=[...doc.splitTextToSize(where(r)||'',170),...doc.splitTextToSize([tenOf(r),r.sn?'S/N '+r.sn:'',r.ref?'Réf. '+r.ref+(r.rev?' rév. '+r.rev:''):'',r.led&&!ledKo(r)?'Voyant '+ledTxt(r).toLowerCase():''].filter(Boolean).join('  ·  '),170)].filter(Boolean),ih=info.length*3.4;
+     if(y+ih+chh+16>275){doc.addPage();y=46}
      doc.setTextColor(36,39,46);doc.setFont('Jost','bold');doc.setFontSize(9.5);doc.text(r.rep||'Sans repère',20,y);
      const flag=[isBad(r)?ETATS[r.etat]:'',ledKo(r)?'Voyant '+ledTxt(r).toLowerCase():''].filter(Boolean).join(' · ');
      if(flag){if(isBad(r)||!ledOrange(r))doc.setTextColor(201,58,34);else doc.setTextColor(214,110,0);doc.setFontSize(9.5);doc.text(flag,190,y,{align:'right'})}
-     doc.setFont('Jost','normal');doc.setFontSize(8);doc.setTextColor(107,111,120);doc.text([where(r),tenOf(r),r.sn?'S/N '+r.sn:'',r.ref?'Réf. '+r.ref+(r.rev?' rév. '+r.rev:''):'',r.led&&!ledKo(r)?'Voyant '+ledTxt(r).toLowerCase():''].filter(Boolean).join('     '),20,y+4.5,{maxWidth:170});
+     doc.setFont('Jost','normal');doc.setFontSize(8);doc.setTextColor(107,111,120);doc.text(info,20,y+4.5,{lineHeightFactor:1.2});
      const cells=[...(r.ph?[[r.id,'Étiquette']]:[]),...(r.vu||[]).map(k=>[k,"Vue d'ensemble"])];
      for(let j=0;j<cells.length&&j<4;j++){
-      const x=20+j*(cw+gx),yy=y+7;
+      const x=20+j*(cw+gx),yy=y+4.5+ih;
       try{const im=await loadImg(await phUrl(cells[j][0])),c=scaled(im,700),k=Math.min(cw/c.width,chh/c.height);
        doc.addImage(c.toDataURL('image/jpeg',.68),'JPEG',x+(cw-c.width*k)/2,yy+(chh-c.height*k)/2,c.width*k,c.height*k)}catch(e){doc.setDrawColor(217,220,226);doc.rect(x,yy,cw,chh)}
       doc.setFont('Jost','light');doc.setFontSize(7.5);doc.setTextColor(107,111,120);doc.text(cells[j][1],x,yy+chh+3.5);doc.setFont('Jost','normal');
      }
-     y+=chh+18;
+     y+=ih+chh+16;
     }
    }
   }

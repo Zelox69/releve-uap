@@ -1,7 +1,7 @@
 // Cache hors ligne de l'appli de relevé CAPL / CAPM.
 // La page (index.html) est prise sur le réseau quand il y en a, sinon dans le cache.
 // Les librairies et icônes viennent du cache. Changer V à chaque mise à jour.
-const V = 'releve-capl-v17';
+const V = 'releve-capl-v18';
 const FILES = [
   './', './index.html', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png',
