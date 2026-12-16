@@ -54,7 +54,7 @@ label{display:block;font-size:14px;font-weight:600;color:var(--mute)}label input
 .row b{font-size:17px}.row .l{font-size:14px;color:var(--mute)}
 .row .c{font-size:14px;font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}
 .pill{display:inline-block;font-size:13px;font-weight:700;border-radius:6px;padding:1px 7px;background:var(--okbg);color:var(--link)}
-.pill.bad{background:var(--redbg);color:var(--red)}.pill.todo{background:transparent;border:1px solid var(--line);color:var(--mute)}
+.pill.bad{background:var(--redbg);color:var(--red)}.pill.g{background:light-dark(#e2f4e7,#12321c);color:light-dark(#17803a,#5fd383)}.pill.todo{background:transparent;border:1px solid var(--line);color:var(--mute)}
 #empty{padding:22px;border:2px dashed var(--line);border-radius:12px;color:var(--mute)}
 
 #exp .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
@@ -88,6 +88,7 @@ fieldset{border:0;padding:0;margin:0}legend{font-size:14px;font-weight:600;color
 .seg button{font-size:15px;min-height:44px}
 .seg button[aria-pressed=true]{background:var(--blue);color:#fff;border-color:var(--blue)}
 .seg button.b[aria-pressed=true]{background:var(--red);border-color:var(--red)}
+.seg button.g[aria-pressed=true]{background:#1a8f3c;border-color:#1a8f3c;color:#fff}
 .fa{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
 .fa button{min-height:56px;font-size:17px}
 #f-del{background:transparent;color:var(--red);border-color:var(--red)}#f-reset{background:transparent}#f-rmsg:empty{display:none}
@@ -134,7 +135,7 @@ button:disabled{opacity:.45;cursor:default}
   <button data-f="done" aria-pressed="false">Relevées</button>
   <button data-f="anom" aria-pressed="false">Anomalies</button>
   <button data-f="nrep" aria-pressed="false">À compléter</button>
-  <button data-f="ledko" aria-pressed="false">Voyant éteint / clignote</button>
+  <button data-f="ledko" aria-pressed="false">Voyant éteint / rouge</button>
   <button data-f="novue" aria-pressed="false">Sans vue d'ensemble</button>
   <button data-f="tenko" aria-pressed="false">TEN à valider</button>
  </div>
@@ -189,7 +190,7 @@ button:disabled{opacity:.45;cursor:default}
   <p class="mute" style="margin:0 0 8px">L'export global regroupe tout dans un seul ZIP : tableau Excel, rapport PDF, toutes les photos nommées par repère et la sauvegarde complète. Une fois le ZIP vérifié, tu peux vider le serveur.</p>
   <div class="g2"><button id="b-zip" class="sec">Export global (ZIP)</button><button id="b-purge" style="color:var(--red);border-color:var(--red)">Fin de chantier : vider le serveur</button></div>
   <p id="g-msg" class="mute" role="status"></p>
-  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 14 (TEN à valider)</p>
+  <p class="mute" style="font-size:13px;margin-top:18px">Version de l'appli : 15 (clignote vert / rouge)</p>
  </details>
 </section>
 
@@ -216,7 +217,7 @@ button:disabled{opacity:.45;cursor:default}
   <p class="warn" id="w-sn"></p>
   <div class="g2" style="margin:0;grid-template-columns:minmax(0,2fr) minmax(0,1fr)"><label>Réf. article (ID No.)<input id="f-ref" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ex. 7845389-1009"></label><label>Rév.<input id="f-rev" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="03"></label></div>
   <fieldset><legend>État</legend><div class="seg" id="f-etat"></div></fieldset>
-  <fieldset><legend>Voyant de l'antenne</legend><div class="seg" id="f-led"></div></fieldset>
+  <fieldset><legend>Voyant de l'antenne</legend><div class="seg" id="f-led"></div><p class="warn" id="led-hint" style="margin:6px 0 0"></p></fieldset>
   <label>Commentaire<textarea id="f-com" rows="2"></textarea></label>
   <p id="f-msg"></p>
   <div id="f-conf" hidden><p id="fc-t"></p><div class="g2" style="margin:0"><button type="button" id="fc-no" class="sec">Compléter</button><button type="button" id="fc-yes">Enregistrer quand même</button></div></div>
@@ -233,8 +234,9 @@ button:disabled{opacity:.45;cursor:default}
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ETATS={ok:'Relevée',illisible:'Étiquette illisible',inaccessible:'Inaccessible',absente:'Absente',hs:'Endommagée'};
-const LED={on:'Allumé',clign:'Clignote',off:'Éteint'};
-const ledKo=r=>r.led==='clign'||r.led==='off';
+const LED={on:'Allumé',clignv:'Clignote vert',clignr:'Clignote rouge',off:'Éteint',clign:'Clignote (couleur à préciser)'};
+const LED_BTN=['on','clignv','clignr','off'];
+const ledKo=r=>r.led==='clign'||r.led==='clignr'||r.led==='off';
 const ledTxt=r=>r.led?LED[r.led]||r.led:'';
 const MODS=['UAP 2 9/18/21/26 F-DC','UAP 2 9/18/21/26'];
 const LS={get(k,d){try{const v=localStorage.getItem('uap_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('uap_'+k,JSON.stringify(v))}catch(e){}}};
@@ -245,7 +247,7 @@ let idb=null,cfg={site:'',objectif:100,by:'',foot:''},filt='all',q='',cur=null,c
 
 $('#dl-mod').innerHTML=MODS.map(m=>`<option value="${m}">`).join('');
 $('#f-etat').innerHTML=Object.entries(ETATS).map(([k,v])=>`<button type="button" data-v="${k}" class="${k==='ok'?'':'b'}" aria-pressed="false">${v}</button>`).join('');
-$('#f-led').innerHTML=Object.entries(LED).map(([k,v])=>`<button type="button" data-v="${k}" class="${k==='on'?'':'b'}" aria-pressed="false">${v}</button>`).join('');
+$('#f-led').innerHTML=LED_BTN.map(k=>`<button type="button" data-v="${k}" class="${k==='on'?'':k==='clignv'?'g':'b'}" aria-pressed="false">${LED[k]}</button>`).join('');
 
 /* ---------- stockage local (IndexedDB) ---------- */
 function openDB(){return new Promise((ok,ko)=>{const r=indexedDB.open('releve-uap',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('uap',{keyPath:'id'});d.createObjectStore('photos');d.createObjectStore('kv')};r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)})}
@@ -288,7 +290,7 @@ function render(){
   .filter(r=>!qq||[r.rep,r.bat,r.niv,r.loc,tenOf(r),r.sn,r.ref,r.mac,r.mod,r.com,ledTxt(r)].join(' ').toLowerCase().replace(/[:\-\s]/g,'').includes(qq));
  $('#rows').innerHTML=rows.map(r=>`<button class="row ${isBad(r)?'bad':isDone(r)?'ok':''}" data-id="${esc(r.id)}">
   <span><b>${esc(r.rep||'Sans repère')}</b><br><span class="l">${esc([where(r),tenOf(r)&&tenOf(r)+(tenTodo(r)?' (à valider)':'')].filter(Boolean).join(' · ')||r.mod||'')}${vn(r)}</span></span>
-  <span class="c">${r.sn?'S/N '+esc(r.sn)+'<br>':''}${r.ref?'Réf. '+esc(r.ref)+'<br>':''}<span class="pill ${isBad(r)?'bad':isDone(r)?'':'todo'}">${isDone(r)?esc(ETATS[r.etat]||r.etat):'À relever'}</span>${r.led?` <span class="pill ${ledKo(r)?'bad':''}">Voyant ${esc(ledTxt(r).toLowerCase())}</span>`:''}</span></button>`).join('');
+  <span class="c">${r.sn?'S/N '+esc(r.sn)+'<br>':''}${r.ref?'Réf. '+esc(r.ref)+'<br>':''}<span class="pill ${isBad(r)?'bad':isDone(r)?'':'todo'}">${isDone(r)?esc(ETATS[r.etat]||r.etat):'À relever'}</span>${r.led?` <span class="pill ${ledKo(r)?'bad':r.led==='clignv'?'g':''}">Voyant ${esc(ledTxt(r).toLowerCase())}</span>`:''}</span></button>`).join('');
  $('#empty').hidden=a.length>0;
  $('#dl-rep').innerHTML=a.filter(r=>!isDone(r)&&r.rep).map(r=>`<option value="${esc(r.rep)}">`).join('');
 }
@@ -296,7 +298,7 @@ function render(){
 /* ---------- formulaire ---------- */
 const F=k=>$('#f-'+k);
 const FIELDS=['rep','bat','niv','loc','ten','mod','sn','ref','rev','com'];
-function setLed(v){led=v;for(const b of $('#f-led').children)b.setAttribute('aria-pressed',b.dataset.v===v)}
+function setLed(v){led=v;for(const b of $('#f-led').children)b.setAttribute('aria-pressed',b.dataset.v===v);$('#led-hint').textContent=v==='clign'?'Ancienne saisie « Clignote » : précise la couleur (vert ou rouge).':''}
 function setEtat(v){etat=v;for(const b of $('#f-etat').children)b.setAttribute('aria-pressed',b.dataset.v===v)}
 function openForm(r){
  cur=r?{...r}:null;curBlob=null;delArm=false;
@@ -346,9 +348,9 @@ let confNext=false,confMiss='led',resetArm=false;
 const confHide=()=>{$('#f-conf').hidden=true};
 async function submit(next,force){
  const r=collect();if(!r)return;
- const skip=r.etat==='absente'||r.etat==='inaccessible',nl=!skip&&!r.led,nvu=!skip&&!vues.length,nt=!skip&&!r.tenOk;
+ const skip=r.etat==='absente'||r.etat==='inaccessible',nl=!skip&&(!r.led||r.led==='clign'),nvu=!skip&&!vues.length,nt=!skip&&!r.tenOk;
  if(!force&&(nl||nvu||nt)){confNext=next;confMiss=nl?'led':nvu?'vue':'ten';
-  const it=[nl&&'voyant non renseigné',nvu&&"pas de photo de vue d'ensemble",nt&&'TEN non validé'].filter(Boolean);
+  const it=[nl&&(r.led==='clign'?'couleur du clignotement à préciser':'voyant non renseigné'),nvu&&"pas de photo de vue d'ensemble",nt&&'TEN non validé'].filter(Boolean);
   $('#fc-t').textContent='Il manque : '+it.join(', ')+'. Enregistrer quand même ?';$('#f-conf').hidden=false;$('#f-conf').scrollIntoView({block:'center'});return}
  confHide();
  const blob=curBlob;if(blob){r.ph=1;r.phv=Date.now()}
@@ -506,10 +508,10 @@ async function pdfBlob(withPh){
   doc.text('STMicroelectronics',18,49);doc.text(cfg.site||'-',80,49);doc.text(cfg.by||'BTLS',138,49);
   doc.setFont('helvetica','normal');
   const pl=n=>n>1?'s':'',RL=[253,232,236],issue=r=>isBad(r)||ledKo(r);
-  const pbs=[['Voyant éteint',r=>r.led==='off'],['Voyant qui clignote',r=>r.led==='clign'],...Object.entries(ETATS).filter(([k])=>k!=='ok').map(([k,v])=>[v,r=>r.etat===k])].map(([t,f])=>[t,a.filter(f)]).filter(x=>x[1].length);
+  const pbs=[['Voyant éteint',r=>r.led==='off'],['Voyant clignote rouge',r=>r.led==='clignr'],['Voyant clignote (couleur à préciser)',r=>r.led==='clign'],...Object.entries(ETATS).filter(([k])=>k!=='ok').map(([k,v])=>[v,r=>r.etat===k])].map(([t,f])=>[t,a.filter(f)]).filter(x=>x[1].length);
   const nIss=a.filter(issue).length,nNv=a.filter(r=>isDone(r)&&!r.led&&r.etat!=='absente'&&r.etat!=='inaccessible').length;
   doc.text(`J'ai relevé ${done.length} antenne${pl(done.length)} sur ${tgt} prévue${pl(tgt)}.`,14,66);
-  if(nIss){doc.setTextColor(...R);doc.setFont('helvetica','bold');doc.text(`${nIss} antenne${pl(nIss)} à signaler : voyant éteint ou qui clignote, ou antenne non relevée normalement.`,14,72,{maxWidth:182})}
+  if(nIss){doc.setTextColor(...R);doc.setFont('helvetica','bold');doc.text(`${nIss} antenne${pl(nIss)} à signaler : voyant éteint ou qui clignote rouge, ou antenne non relevée normalement.`,14,72,{maxWidth:182})}
   else{doc.text('Rien à signaler : toutes les antennes relevées ont un voyant allumé.',14,72)}
   doc.setTextColor(20);doc.setFont('helvetica','normal');
   let yy=80;
@@ -521,7 +523,7 @@ async function pdfBlob(withPh){
   if(nNv){doc.setFontSize(9);doc.setTextColor(110);doc.text(`${nNv} antenne${pl(nNv)} relevée${pl(nNv)} sans état du voyant renseigné.`,14,yy+3);yy+=6;doc.setFontSize(11)}
   const nTv=a.filter(tenTodo).length;if(nTv){doc.setFontSize(9);doc.setTextColor(110);doc.text(`${nTv} TEN pas encore validé${pl(nTv)} sur place (marqué${pl(nTv)} « à valider »).`,14,yy+3);yy+=6;doc.setFontSize(11)}
   const etatRows=[...Object.entries(ETATS).map(([k,v])=>[v,a.filter(r=>r.etat===k).length]),['À relever',a.filter(r=>!isDone(r)).length],...Object.entries(LED).map(([k,v])=>['Voyant '+v.toLowerCase(),a.filter(r=>r.led===k).length])].filter(x=>x[1]);
-  const redRow=t=>/illisible|Inaccessible|Absente|Endommagée|Voyant éteint|Voyant clignote/.test(t);
+  const redRow=t=>/illisible|Inaccessible|Absente|Endommagée|Voyant éteint|clignote rouge|couleur à préciser/.test(t);
   doc.autoTable({startY:yy+4,head:[['État','Nombre']],body:etatRows,theme:'grid',headStyles:{fillColor:B},styles:{fontSize:9},margin:{left:14},tableWidth:80,
    didParseCell:c=>{if(c.section==='body'&&redRow(c.row.raw[0])){c.cell.styles.textColor=R;c.cell.styles.fontStyle='bold';c.cell.styles.fillColor=RL}}});
   const y1=doc.lastAutoTable.finalY;
